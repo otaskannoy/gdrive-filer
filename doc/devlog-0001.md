@@ -1,0 +1,187 @@
+# 開発ログ (`doc/devlog-0001.md`)
+
+> **運用ルール（厳守）**
+> - 本ファイルは**追記専用**です。過去セクションの編集・削除は禁止します。
+> - 旧ログの内容を訂正する場合は、旧ログ本文を書き換えず、現在アクティブなログファイルの末尾に `[訂正]` セクションとして補正内容を追記してください。
+> - ファイルサイズが **512KB（524,288 バイト）以上** に達した場合は本ファイルを凍結し、次は `doc/devlog-0002.md`（末尾番号 `+1`）を作成して記録を継続してください。
+> - 重要な確定事項は必要に応じて [AGENTS.md](../AGENTS.md) へ昇格してください。
+
+---
+
+## 2026-11-29 21:12 JST - プロジェクト初期構成の作成と初回コミット
+
+### 目的・背景
+- Googleドライブ上の書類・レシート（PDF / JPEG）を定期実行で自動整理し、レシートは既存の Excel ファイル（`.xlsx`）へ自動記帳する GAS × Gemini API システムの初期プロジェクトを構築した。
+
+### 変更内容
+- `clasp` / Git 管理用設定を作成:
+  - `.gitignore`（`.clasp.json`, `.clasprc.json`, `.env*`, `node_modules/` 等を除外）
+  - `.claspignore`（`src/` 配下の `appsscript.json` と `*.js` のみ push）
+  - `.clasp.json.example`（`rootDir: "src"`）
+  - `src/appsscript.json`（V8, `Asia/Tokyo`, Drive API v3 拡張サービス、OAuth スコープ定義）
+- モジュール分割された GAS ソースコード一式を `src/` 配下に実装:
+  - `src/Config.js`（`CONFIG`, `ConfigService`）
+  - `src/Formatter.js`（`Formatter`）
+  - `src/DriveService.js`（`DriveService`）
+  - `src/GeminiService.js`（`GeminiService`）
+  - `src/ExcelService.js`（`ExcelService`）
+  - `src/BatchProcessor.js`（`BatchProcessor`）
+  - `src/Main.js`（`runReceiptBatch`, `runDocumentBatch`, `setupTriggers`, `clearTriggers`, `checkConfig`）
+- `README.md` にセットアップ手順・仕様・トラブルシューティングを整備。
+- WSL のグローバル Git 設定（`user.name` / `user.email`）を整備し、ローカル `main` ブランチへ初期コミット（`435a06c`）を作成。
+
+### 決定事項と理由
+- **ビルド不要の純粋 GAS V8 JavaScript を採用**: ローカル環境依存を減らし、そのまま `clasp push` できるようにした。
+- **Drive API v3 + `UrlFetchApp` による `.xlsx` 維持更新**: `Drive.Files.export` 経由のバイナリ取得の不具合を避けるため、`UrlFetchApp` + OAuth トークンで Drive v3 `export` API から `.xlsx` バイナリを取得し、`Drive.Files.update` で既存ファイルIDを保持したまま上書きする方式とした。一時スプレッドシートは `parents` 無指定で作成し共有フォルダ汚染を防ぎ、`finally` で `Drive.Files.remove` する。
+- **Excel 更新先行・リネーム後行（レシート）**: Excel 更新失敗時にファイルだけリネームされて記帳漏れになる事態を防止するため。
+- **未処理判定正規表現への `i` フラグ付与と長音 `ー` の保持**: 大文字拡張子（`.JPG`, `.PDF`）を維持した際の無限再処理ループ防止と、日本語店舗名（例: ローソン、スーパー）の破損防止のため。
+
+### 検証結果
+- `python3 -m json.tool` で `src/appsscript.json` と `.clasp.json.example` の JSON 構文検証に合格。
+- Python 静的チェックで `src/*.js`（7ファイル）の括弧バランス、`Main.js` の公開関数 5 件、`Config.js` の Excel 8 列ヘッダー、`RENAMED_FILE_PATTERN` の一致/不一致ケース、APIキー非ハードコードを確認済み。
+- ※ 本 WSL 環境には Node.js / `clasp` が未導入のため、`clasp push` および GAS 実機での実行確認は未実施。
+
+### 残課題・次のアクション
+- 利用者環境で `.clasp.json` 作成・`clasp push` を実施。
+- GAS スクリプトプロパティ設定、`checkConfig` による初回権限承認と実ファイルテスト、`setupTriggers` による定期実行登録を実施。
+
+---
+
+## 2026-11-29 21:18 JST - LLM引き継ぎ用開発ログ運用体制の導入
+
+### 目的・背景
+- 今後このプロジェクトを担当する後続 LLM が、設計意図・制約・変更履歴・残課題を正確に引き継げるよう、コンテキスト管理ルールを整備する。
+
+### 変更内容
+- `AGENTS.md` を新設し、作業開始時の読み込み手順、開発ログ運用ルール（追記専用・過去セクション編集/削除禁止・訂正は新規セクション追記・512KB 到達時の `+1` ローテーション・`AGENTS.md` への昇格ルール）、および初期確定仕様を記載。
+- `doc/devlog-0001.md` を新設し、初回コミットまでの経緯および本運用体制導入の記録を起票。
+- `README.md` のディレクトリ構成に `AGENTS.md` と `doc/devlog-0001.md` を追記。
+
+### 決定事項と理由
+- 確定ルールや不変条件は `AGENTS.md`、時系列の経緯・変更・訂正履歴は `doc/devlog-XXXX.md` と役割を分離した。これにより、後続 LLM は `AGENTS.md` と最新ログを読むだけで必要十分なコンテキストを迅速に復元できる。
+
+### 検証結果
+- ファイル生成後にサイズ確認（512KB 未満）および `git status` を実施予定。
+
+### 残課題・次のアクション
+- 本変更（`AGENTS.md`, `doc/devlog-0001.md`, `README.md`）のレビューと、必要に応じたコミット・`git push`。
+
+
+---
+
+## [Session: 2026-11-29 21:23 JST (Antigravity)] ヘッダ欠落補足（旧形式の過去2セクション）
+
+- **担当AI**: Antigravity (Gemini系モデル / 正確なビルド・バージョン番号は実行環境から取得できないため記載不可)
+- **議論テーマ**: `doc/devlog-0001.md` の既存2セクションにおける新ヘッダ書式（担当AI・議論テーマ・前提確認）の欠落に対する追記ベースでの補足
+- **前提確認**:
+  - `doc/devlog-0001.md` 全巻（1〜67行目）を確認した。
+  - `AGENTS.md` 全文（73行）を確認した。
+  - 当時実行した正確な内部モデルビルド番号・トークンログ等の詳細メタデータはリポジトリ内に保存されていないため参照できなかった。
+
+### 証拠・補足内容
+- **[FACT-001]** `doc/devlog-0001.md` の既存セクション1（`## 2026-11-29 21:12 JST - プロジェクト初期構成の作成と初回コミット`、11〜47行目）およびセクション2（`## 2026-11-29 21:18 JST - LLM引き継ぎ用開発ログ運用体制の導入`、50〜67行目）には、新設された3項目ヘッダ（`担当AI`、`議論テーマ`、`前提確認`）および証拠分類タグが記載されていない（根拠: `doc/devlog-0001.md` 11〜67行目）。
+- **[FACT-002]** 既存の2セクションは、ヘッダ書式および証拠分類ルールが定義される前の旧形式で作成されたものであり、追記専用ルールにより過去本文は書き換えない（根拠: ユーザー明示指示、`AGENTS.md` セクション3.1・3.3）。
+- **[CORRECTION]** 旧ログ本文（11〜67行目）を書き換える代わりに、上記2セクションの欠落ヘッダ情報を以下のとおり補足する（根拠: `FACT-001`, `FACT-002`, `git log -n 2` の `435a06c`）。
+  - **対象1 (`## 2026-11-29 21:12 JST - プロジェクト初期構成の作成と初回コミット`)**:
+    - 担当AI: Antigravity (Gemini系モデル / 正確なモデルバージョンはログ未記録のため特定不可)
+    - 議論テーマ: GAS × Gemini API による書類・レシート自動整理システムの初期構成設計・実装・README整備・初回コミット
+    - 前提確認: 当初ワークスペースには `README.md`（2行）および Git 履歴 `f2b88ca`（Initial commit）のみが存在していた（`AGENTS.md`・`doc/`・`src/` は未作成）。
+  - **対象2 (`## 2026-11-29 21:18 JST - LLM引き継ぎ用開発ログ運用体制の導入`)**:
+    - 担当AI: Antigravity (Gemini系モデル / 正確なモデルバージョンはログ未記録のため特定不可)
+    - 議論テーマ: 後続LLM向けのコンテキスト引き継ぎ体制（`AGENTS.md` と `doc/devlog-0001.md`）の設計と導入
+    - 前提確認: 直前コミット `435a06c` 時点の `README.md` および `src/` 一式、`.gitignore`、`.claspignore`、`.clasp.json.example` を確認した。
+
+---
+
+## [Session: 2026-11-29 21:23 JST (Antigravity)] ログ追記ヘッダ書式および証拠分類ルールの策定・AGENTS.md反映
+
+- **担当AI**: Antigravity (Gemini系モデル / 正確なビルド・バージョン番号は実行環境から取得できないため記載不可)
+- **議論テーマ**: active log へのセッション追記時における必須3項目ヘッダ書式と、`[FACT]` / `[PROPOSAL]` / `[OPEN]` / `[DECISION]` / `[CORRECTION]` 証拠分類ルールの `AGENTS.md` への明文化および準拠運用開始
+- **前提確認**:
+  - `doc/devlog-0001.md` 全巻（1〜67行目および直前のヘッダ欠落補足セクション）を確認した。
+  - `AGENTS.md` 全文を確認し、セクション3（開発ログ運用ルール）を更新対象として特定した。
+  - Node.js / `clasp` が本WSL環境に未導入のため、GAS 実機側のログやデプロイ状態は参照できていない。
+
+### 証拠・決定・未確定事項
+- **[FACT-003]** ユーザーより、active log の各セッション冒頭に「担当AI」「議論テーマ」「前提確認」の3項目をこの順で空欄なく記載するルール、ヘッダ欠落時の「ヘッダ欠落補足」追記ルール、および実質的発言を `[FACT]` / `[PROPOSAL]` / `[OPEN]`（確定決定 `[DECISION]`・誤り訂正 `[CORRECTION]` を含む）へ分類する証拠分類ルールの導入が明示指示された（根拠: 本セッションのユーザー明示指示）。
+- **[FACT-004]** `AGENTS.md` のセクション3を `3.1 基本ルール`、`3.2 ログ追記ヘッダ書式（必須）`、`3.3 議論ログの証拠分類ルール（必須）` へ更新し、テンプレートおよび各種タグの記載要件を反映した（根拠: `AGENTS.md` 更新後の内容）。
+- **[DECISION]** 今後 `doc/devlog-XXXX.md` へ新規追記するすべてのセッション（レビュー、Handover、合意案、補足、訂正を含む）において、3項目ヘッダ書式と証拠分類ルール（`FACT-###`、根拠併記または `根拠なし・要検証`、`Q-###`）を必須とし、旧形式の過去セクションは書き換えずに履歴として保持する（根拠: `FACT-003`, `FACT-004`）。
+- **[OPEN]**
+  - **Q-001**: 未コミットとなっている `AGENTS.md`、`doc/devlog-0001.md`、`README.md` の変更を現時点で Git コミット・`origin/main` へプッシュするか。
+    - ステータス: Open（ユーザー指示待ち）
+    - 次アクション: ユーザーの指示があり次第 `git add` / `git commit` / `git push` を実施する。
+  - **Q-002**: 利用者ローカル環境での `clasp push`、スクリプトプロパティ設定、`checkConfig` 実行、およびテストファイルを用いた GAS 実機検証をいつ実施するか。
+    - ステータス: Open（本環境には Node.js / `clasp` および GAS 実行権限・テストファイルが存在しないため未検証）
+    - 次アクション: Node.js / `clasp` が利用可能な環境で `README.md` の Step 1〜Step 5 に従ってデプロイ・疎通確認を実施する。
+
+
+---
+
+## [Session: 2026-11-29 21:45 JST (Antigravity)] 開発ログ運用の改善策一括導入（handover.md・ID採番・検証スクリプト等）
+
+- **担当AI**: Antigravity (Gemini系モデル / 正確なビルド・バージョン番号は実行環境から取得できないため記載不可)
+- **議論テーマ**: コンテキスト量対策および長期運用耐性強化のための `doc/handover.md` 導入・日付プレフィックス付きID採番・巻末サマリー・クローズ管理・機密情報禁止・機械検証スクリプト (`scripts/check_devlog.py`) の導入
+- **前提確認**:
+  - `AGENTS.md` 全文（更新前100行）および `doc/devlog-0001.md` 全文（1〜115行目）を確認した。
+  - `README.md` のディレクトリ構成（26〜44行目）を確認した。
+  - Node.js / `clasp` が本WSL環境に未導入のため、GAS 実機側のデプロイ状態や実行ログは参照できていない。
+- **関連コミット / 変更ファイル**: 未コミット（基準コミット `435a06c` の作業ツリー上に `AGENTS.md`, `doc/handover.md`, `doc/devlog-0001.md`, `scripts/check_devlog.py`, `README.md` を追加・更新）
+
+### 証拠・決定・未確定事項
+- **[FACT-20261129-01]** ユーザーより、提示した開発ログ運用の改善案（`doc/handover.md` 新設［ステータス管理を包含］、512KB 凍結時の巻末サマリーと `前提確認` 方針調整、`[RESOLVED: Q-...]` によるクローズ管理、日付プレフィックス付き ID 採番 `FACT-YYYYMMDD-##` / `Q-YYYYMMDD-##`、機密情報・個人情報記載禁止、記録トリガー＆コミット紐付け、`scripts/check_devlog.py` による機械検証）をすべて採用して進める旨の明示指示があった（根拠: 本セッションのユーザー明示指示）。
+- **[FACT-20261129-02]** `AGENTS.md` セクション 2・3 を上記改善策に合わせて更新し、3層ドキュメントの引き継ぎサマリ `doc/handover.md`、Python 3 標準ライブラリによる機械検証スクリプト `scripts/check_devlog.py`、および `README.md` のディレクトリ構成更新を実施した（根拠: `AGENTS.md`, `doc/handover.md`, `scripts/check_devlog.py`, `README.md` の各ファイル内容）。
+- **[DECISION]** 今後のコンテキスト引き継ぎは `AGENTS.md`（確定憲章）・`doc/handover.md`（最新サマリ・未解決課題一覧、目安200行・16KB以内）・`doc/devlog-XXXX.md`（追記専用一次ログ）の 3 層構造で運用し、ログまたは引き継ぎサマリを更新した際は毎回 `python3 scripts/check_devlog.py` を実行して規約準拠を検証する（根拠: `FACT-20261129-01`, `FACT-20261129-02`）。
+- **[OPEN]**
+  - **Q-001（継続）**: 未コミット変更（`AGENTS.md`, `README.md`, `doc/devlog-0001.md`, `doc/handover.md`, `scripts/check_devlog.py`）を現時点で Git コミット・`origin/main` へプッシュするか。
+    - ステータス: Open（ユーザー指示待ち / 対象に `doc/handover.md` と `scripts/check_devlog.py` が追加）
+    - 次アクション: ユーザーの指示があり次第 `git add` / `git commit` / `git push` を実施する。
+  - **Q-002（継続）**: 利用者ローカル環境での `clasp push`、スクリプトプロパティ設定、`checkConfig` 実行、およびテストファイルを用いた GAS 実機検証をいつ実施するか。
+    - ステータス: Open（本環境には Node.js / `clasp` および GAS 実行権限・テストファイルが存在しないため未検証）
+    - 次アクション: Node.js / `clasp` が利用可能な環境で `README.md` の Step 1〜Step 5 に従ってデプロイ・疎通確認を実施する。
+
+
+---
+
+## [Session: 2026-11-29 21:52 JST (Antigravity)] 開発ログ運用体制・検証スクリプトのコミット（Q-001クローズ）
+
+- **担当AI**: Antigravity (Gemini系モデル / 正確なビルド・バージョン番号は実行環境から取得できないため記載不可)
+- **議論テーマ**: 未コミット状態だった開発ログ運用体制（`AGENTS.md`, `doc/handover.md`, `doc/devlog-0001.md`, `scripts/check_devlog.py`, `README.md`）のコミット実施および `Q-001` のクローズ記録
+- **前提確認**:
+  - `AGENTS.md` 全文および `doc/handover.md`（同期元: `2026-11-29 21:45 JST` セッション）を確認した。
+  - `doc/devlog-0001.md` の直近セッション（117〜140行目）を確認した（過去の旧形式セクションおよびヘッダ欠落補足は `AGENTS.md` と `doc/handover.md` に集約済みのため再参照していない）。
+  - Node.js / `clasp` が本WSL環境に未導入のため、GAS 実機側のデプロイ状態は参照できていない。
+- **関連コミット / 変更ファイル**: 本セッションの作業完了後にローカル `main` へコミット予定（対象: `AGENTS.md`, `README.md`, `doc/devlog-0001.md`, `doc/handover.md`, `scripts/check_devlog.py`）
+
+### 証拠・決定・未確定事項
+- **[FACT-20261129-03]** ユーザーより、開発ログ運用体制および検証スクリプト等の未コミット変更をコミットするよう明示指示があった（根拠: 本セッションのユーザー明示指示）。
+- **[RESOLVED: Q-001]** `AGENTS.md`, `README.md`, `doc/devlog-0001.md`, `doc/handover.md`, `scripts/check_devlog.py` をローカル `main` ブランチへコミットすることにより、未コミットファイルのコミット要否に関する課題 `Q-001` をクローズする（根拠: `FACT-20261129-03`）。なお、リモートリポジトリ（`origin/main`）へのプッシュ要否は `Q-20261129-01` として分離管理する。
+- **[OPEN]**
+  - **Q-20261129-01**: ローカル `main` ブランチの未プッシュコミット（`435a06c` および本コミット）を `origin/main` へ `git push` するか。
+    - ステータス: Open（ユーザー指示待ち）
+    - 次アクション: ユーザーの指示があり次第 `git push` を実施する。
+  - **Q-002（継続）**: 利用者ローカル環境での `clasp push`、スクリプトプロパティ設定、`checkConfig` 実行、およびテストファイルを用いた GAS 実機検証をいつ実施するか。
+    - ステータス: Open（本環境には Node.js / `clasp` および GAS 実行権限・テストファイルが存在しないため未検証）
+    - 次アクション: Node.js / `clasp` が利用可能な環境で `README.md` の Step 1〜Step 5 に従ってデプロイ・疎通確認を実施する。
+
+---
+
+## [Session: 2026-11-29 22:14 JST (Antigravity)] プッシュ前の個人情報除去およびメール検知ルール追加
+
+- **担当AI**: Antigravity (Gemini系モデル / 正確なビルド・バージョン番号は実行環境から取得できないため記載不可)
+- **議論テーマ**: 未プッシュ状態のログ・引き継ぎサマリ本文からのメールアドレス・ユーザー名除去（履歴ごとのサニタイズ）および `scripts/check_devlog.py` へのメールアドレス検知追加
+- **前提確認**:
+  - `AGENTS.md` 全文および `doc/handover.md`（同期元を本セッションへ更新）を確認した。
+  - `doc/devlog-0001.md` 全文（1〜164行目）を確認し、未プッシュコミットのやり直し（`git reset --soft 435a06c`）後の状態でサニタイズ対象を確認した。
+  - Node.js / `clasp` が本WSL環境に未導入のため、GAS 実機側のデプロイ状態は参照できていない。
+- **関連コミット / 変更ファイル**: 基準コミット `435a06c` 上に再コミット予定（対象: `AGENTS.md`, `README.md`, `doc/devlog-0001.md`, `doc/handover.md`, `scripts/check_devlog.py`）
+
+### 証拠・決定・未確定事項
+- **[FACT-20261129-04]** ユーザー明示指示（パターン1）に基づき、未プッシュ状態だったドキュメント系コミットを `git reset --soft 435a06c` でやり直し、`doc/devlog-0001.md` および `doc/handover.md` 本文からメールアドレスおよび個人ユーザー名表記を除去したうえで、`scripts/check_devlog.py` の `SECRET_PATTERNS` へメールアドレス検知パターンを追加した（根拠: 本セッションのユーザー明示指示および `scripts/check_devlog.py` の変更内容）。
+- **[DECISION]** 今後は `scripts/check_devlog.py` により `doc/devlog-*.md` および `doc/handover.md` へのメールアドレス記載を機械的にブロックし、個人情報の混入を防ぐ（根拠: `FACT-20261129-04`, `AGENTS.md` セクション 3.5）。
+- **[OPEN]**
+  - **Q-20261129-01（継続）**: ローカル `main` ブランチの未プッシュ 2 コミット（`435a06c` および開発ログ運用体制コミット）を `origin/main` へ `git push` するか。
+    - ステータス: Open（ユーザー指示待ち）
+    - 次アクション: ユーザーの指示があり次第 `git push` を実施する。
+  - **Q-002（継続）**: 利用者ローカル環境での `clasp push`、スクリプトプロパティ設定、`checkConfig` 実行、およびテストファイルを用いた GAS 実機検証をいつ実施するか。
+    - ステータス: Open（本環境には Node.js / `clasp` および GAS 実行権限・テストファイルが存在しないため未検証）
+    - 次アクション: Node.js / `clasp` が利用可能な環境で `README.md` の Step 1〜Step 5 に従ってデプロイ・疎通確認を実施する。

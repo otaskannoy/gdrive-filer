@@ -28,7 +28,13 @@ gdrive-filer/
 ├── .gitignore              # .clasp.json や認証情報・OS一時ファイルを除外
 ├── .claspignore            # src/ 配下の .js と appsscript.json のみ push
 ├── .clasp.json.example     # clasp 設定テンプレート（scriptId と rootDir）
+├── AGENTS.md               # 後続LLM向けプロジェクト確定仕様・ログ運用ルール
 ├── README.md               # 本ドキュメント
+├── doc/
+│   ├── devlog-0001.md      # 追記専用の開発ログ（512KB到達ごとに連番+1）
+│   └── handover.md         # 最新引き継ぎサマリ・未解決課題一覧（上書き更新）
+├── scripts/
+│   └── check_devlog.py     # 開発ログ・handoverの機械検証スクリプト
 └── src/
     ├── appsscript.json     # GASマニフェスト（V8, Asia/Tokyo, Drive API v3, OAuthスコープ）
     ├── Config.js           # 定数 (CONFIG) および PropertiesService 管理 (ConfigService)
