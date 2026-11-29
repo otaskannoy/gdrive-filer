@@ -1,2 +1,162 @@
 # gdrive-filer
-Googleドライブ上の書類・レシートをGemini APIで解析し、自動リネーム＆Excel記帳するGASツール
+
+Googleドライブの指定フォルダに保存された書類・レシート（PDF / JPEG）を Google Apps Script (GAS) の定期実行で抽出し、**Gemini API (VLM)** で中身を解析して自動リネームするシステムです。  
+レシートについては、リネームに加えて同フォルダ内の **Excel ファイル（`.xlsx`）** のファイルIDを維持したまま、仕分け区分・決済手段・購入品目を含めて自動記帳します。
+
+---
+
+## 主な機能
+
+- **トリガー分離バッチ実行**:
+  - `runReceiptBatch`: レシートフォルダを解析し、`.xlsx` へ一括記帳＋自動リネーム
+  - `runDocumentBatch`: 書類フォルダを解析し、自動リネーム
+- **VLMによる直接解析**: ファイル名やDrive標準OCRに依存せず、PDF / JPEG バイナリを Gemini API (`responseMimeType: 'application/json'` + `responseSchema`) へ直接送信して構造化抽出。
+- **Excel (`.xlsx`) 維持更新**: Drive API v3 を使って一時Googleスプレッドシート経由で末尾一括追記し、元の `.xlsx` ファイルIDを保ったままバイナリ上書き更新（共有フォルダ上の家族のExcel利用を妨げません）。
+- **GAS制限・レート制限対策**:
+  - 1回の実行あたり最大 **20件** 処理 (`MAX_FILES_PER_RUN`)
+  - リクエスト間に **4秒** 待機 (`API_WAIT_MS`)
+  - **15MB以上** のファイルはスキップ (`MAX_FILE_SIZE_BYTES`)
+  - GAS 6分制限手前（4分30秒）で安全終了 (`MAX_EXECUTION_MS`)
+  - `LockService` による多重起動防止、429/5xx 発生時のバックオフリトライ
+
+---
+
+## ディレクトリ構成
+
+```text
+gdrive-filer/
+├── .gitignore              # .clasp.json や認証情報・OS一時ファイルを除外
+├── .claspignore            # src/ 配下の .js と appsscript.json のみ push
+├── .clasp.json.example     # clasp 設定テンプレート（scriptId と rootDir）
+├── README.md               # 本ドキュメント
+└── src/
+    ├── appsscript.json     # GASマニフェスト（V8, Asia/Tokyo, Drive API v3, OAuthスコープ）
+    ├── Config.js           # 定数 (CONFIG) および PropertiesService 管理 (ConfigService)
+    ├── Formatter.js        # 日付・会社名・金額・重複回避ファイル名整形 (Formatter)
+    ├── DriveService.js     # フォルダ走査・未処理判定・リネーム・検索 (DriveService)
+    ├── GeminiService.js    # Gemini API 構造化出力クライアント (GeminiService)
+    ├── ExcelService.js     # Drive API v3 による .xlsx 変換・追記・上書き (ExcelService)
+    ├── BatchProcessor.js   # レシート / 書類バッチの制御 (BatchProcessor)
+    └── Main.js             # トリガー・セットアップ確認用エントリポイント
+```
+
+---
+
+## 仕様詳細
+
+### 対象ファイルと未処理判定
+- **対象MIMEタイプ**: `application/pdf`, `image/jpeg`（`.xlsx` など他形式は無視）
+- **未処理判定正規表現**: `/^\d{8}-.+-\d+(?:_\d+)?\.(pdf|jpe?g)$/i`
+  - 上記に一致**しない**対象ファイルを未処理として抽出します。
+
+### リネーム仕様（共通）
+- **フォーマット**: `YYYYMMDD-会社名-金額.拡張子`（元の拡張子 `.pdf`, `.jpg`, `.jpeg` 等を維持）
+- **日付**: 和暦（令和〇年など）を西暦8桁へ変換。不明時は `00000000`。
+- **会社名 / 店舗名**: ファイル名禁止文字や区切りハイフン（`\ / : * ? " < > | -` 等）を除去（日本語の長音 `ー` は維持）。不明時は `不明`。
+- **金額**: 税込合計金額の整数（円）。金額記載のない書類は `0`。
+- **重複回避**: 同一フォルダ内に同名ファイルが存在する場合は `_1`, `_2` のように連番を付与。
+
+### Excel (`.xlsx`) 記録列（レシート用）
+
+| 列 | ヘッダー名 | 内容 |
+|---:|---|---|
+| 1 | `日付` | `YYYY/MM/DD`（不明時は `不明`） |
+| 2 | `区分(家計/事業用)` | `家計` または `事業用`（AI判定） |
+| 3 | `店舗・会社名` | サニタイズ済み店舗名・会社名 |
+| 4 | `税込金額` | 税込合計金額（整数） |
+| 5 | `決済手段` | クレジットカードブランド、PayPay/d払い/楽天ペイ、Suica、QUICPay、現金など |
+| 6 | `主な品目` | 購入品目の要約 |
+| 7 | `ファイル名` | リネーム後のファイル名 |
+| 8 | `記録日時` | `yyyy/MM/dd HH:mm` (`Asia/Tokyo`) |
+
+> **補足**: レシート処理では記帳漏れを防ぐため、**先に `.xlsx` への追記・上書きを完了させてから**ファイルをリネームします。
+
+---
+
+## セットアップ手順
+
+### 前提条件
+- Node.js および `@google/clasp` がインストールされていること
+  ```bash
+  npm install -g @google/clasp
+  clasp login
+  ```
+- Google AI Studio 等で取得した **Gemini API キー**
+- Google ドライブ上に用意した **レシート用フォルダ** と **書類用フォルダ**（それぞれのフォルダIDをURLの `folders/<FOLDER_ID>` から控えておきます）
+
+### Step 1: GASプロジェクトの作成・`clasp push`
+
+1. Google Apps Script API を有効化します（[script.google.com/home/usersettings](https://script.google.com/home/usersettings) で「Google Apps Script API」をオン）。
+2. 新規のスタンドアロンGASプロジェクトを作成するか、既存のプロジェクトIDを使って `.clasp.json` を作成します。
+   - **新規作成する場合**:
+     ```bash
+     clasp create --type standalone --title "gdrive-filer" --rootDir src
+     ```
+   - **既存スクリプトに紐付ける場合**:
+     ```bash
+     cp .clasp.json.example .clasp.json
+     # .clasp.json の scriptId を実際のスクリプトIDに書き換える
+     ```
+   > `.clasp.json` は `.gitignore` で除外されているため、Gitに誤ってコミットされません。
+3. ソースコードをGASへアップロードします。
+   ```bash
+   clasp push
+   ```
+
+### Step 2: 拡張サービス「Drive API v3」の確認・有効化
+
+`src/appsscript.json` により `Drive` (v3) が宣言されているため `clasp push` で自動反映されます。念のため GAS エディタで以下を確認してください。
+
+1. `clasp open` でGASエディタを開く。
+2. 左側メニュー「サービス」に **`Drive` (v3)** が表示されていることを確認する。
+3. 表示されていない場合は「サービスを追加（＋）」から **Google Drive API** を選択し、バージョン **v3**・識別子 **`Drive`** として追加する。
+
+### Step 3: スクリプトプロパティの設定
+
+GASエディタ左メニュー「プロジェクトの設定（歯車アイコン）」→「スクリプト プロパティ」→「スクリプト プロパティを編集」から以下を設定します。
+
+| プロパティ名 | 必須 / 任意 | 説明・デフォルト値 |
+|---|---|---|
+| `GEMINI_API_KEY` | **必須** | Gemini API キー |
+| `RECEIPT_FOLDER_ID` | **必須** | レシート用GoogleドライブフォルダのID |
+| `DOCUMENT_FOLDER_ID` | **必須** | 書類用GoogleドライブフォルダのID |
+| `EXCEL_FILE_NAME` | 任意 | レシート記帳先の `.xlsx` ファイル名（デフォルト: `家計簿_レシート記録.xlsx`） |
+| `GEMINI_MODEL` | 任意 | 使用するGeminiモデル名（デフォルト: `gemini-2.5-flash`） |
+
+### Step 4: 初回権限承認と動作確認
+
+1. GASエディタ上部の関数選択プルダウンから **`checkConfig`** を選び、「実行」をクリックします。
+2. 初回のみ Google アカウントのアクセス承認ダイアログが表示されるため、Drive・スプレッドシート・外部API接続・トリガー管理の権限を許可します。
+3. 実行ログに `[CheckConfig] 設定検証OK` と各フォルダ名が表示されることを確認します。
+4. テスト用のレシート / 書類を数件フォルダに入れて、手動で `runReceiptBatch` / `runDocumentBatch` を実行し、リネームと `.xlsx` の追記が期待通り動くことを確認します。
+
+### Step 5: 定期実行トリガーの登録
+
+以下のいずれかの方法で、レシート用・書類用のトリガーを独立登録します。
+
+- **方法A（スクリプトで一括登録・推奨）**:
+  1. GASエディタ上部の関数選択から **`setupTriggers`** を選択して「実行」をクリック。
+  2. `runReceiptBatch`（毎日 02:00台）と `runDocumentBatch`（毎日 03:00台）が自動登録されます。
+  3. 登録解除したい場合は `clearTriggers` を実行してください。
+
+- **方法B（GASエディタのUIから手動登録）**:
+  1. 左メニュー「トリガー（時計アイコン）」→「トリガーを追加」。
+  2. **レシート用**: 実行する関数 `runReceiptBatch` / イベントのソース `時間主導型` / タイプ `日付ベースのタイマー` / 時刻 `午前2時〜3時`。
+  3. **書類用**: 実行する関数 `runDocumentBatch` / イベントのソース `時間主導型` / タイプ `日付ベースのタイマー` / 時刻 `午前3時〜4時`。
+
+---
+
+## カスタマイズポイント
+
+- **家計 / 事業用の仕分け基準**: [src/GeminiService.js](src/GeminiService.js) の `RECEIPT_PROMPT` 内の判定例を、ご自身の業種やライフスタイルに合わせて編集してください。
+- **使用モデルの変更**: スクリプトプロパティ `GEMINI_MODEL` を追加することで、コード変更なしにモデル（例: `gemini-2.5-flash-lite` 等）を切り替えられます。
+- **1回の処理上限・待機時間**: [src/Config.js](src/Config.js) の `MAX_FILES_PER_RUN`（初期値 `20`）や `API_WAIT_MS`（初期値 `4000`）を調整できます。
+
+---
+
+## トラブルシューティング
+
+- **`スクリプトプロパティ "..." が設定されていません`**: Step 3 のプロパティ名に前後の余計なスペースやスペルミスがないか確認してください。
+- **Gemini API 429 (Too Many Requests)**: 無料枠等のRPM制限に当たった場合は自動リトライ（5秒・10秒）を行います。頻発する場合は `Config.js` の `API_WAIT_MS` を長め（例: `6000`）にするか、`MAX_FILES_PER_RUN` を減らしてください。
+- **15MB以上のファイルが処理されない**: GASのメモリ・Base64サイズ制限回避のため、`15MB` 以上のファイルはスキップしログに警告を出します。スキャナの解像度（200〜300dpi程度）を下げて再保存してください。
+- **Drive API v3 関連のエラー (`Drive is not defined` 等)**: Step 2 の拡張サービス `Drive` (v3) が有効になっているか、および `appsscript.json` の変更が `clasp push` されているか確認してください。

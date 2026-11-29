@@ -1,0 +1,106 @@
+/**
+ * グローバル設定定数およびスクリプトプロパティ管理モジュール
+ */
+
+const CONFIG = {
+  DEFAULT_GEMINI_MODEL: 'gemini-2.5-flash',
+  DEFAULT_EXCEL_FILE_NAME: '家計簿_レシート記録.xlsx',
+
+  // GAS実行制限・Gemini APIレート制限対策
+  MAX_FILES_PER_RUN: 20,
+  API_WAIT_MS: 4000,
+  MAX_FILE_SIZE_BYTES: 15 * 1024 * 1024, // 15MB
+  MAX_EXECUTION_MS: 270000, // 4分30秒（6分制限手前で安全終了）
+  LOCK_WAIT_MS: 10000,
+
+  // 対象ファイル・リネーム判定
+  TARGET_MIME_TYPES: ['application/pdf', 'image/jpeg'],
+  RENAMED_FILE_PATTERN: /^\d{8}-.+-\d+(?:_\d+)?\.(pdf|jpe?g)$/i,
+
+  // Excel (.xlsx) / Googleスプレッドシート仕様
+  EXCEL_MIME_TYPE: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  SPREADSHEET_MIME_TYPE: 'application/vnd.google-apps.spreadsheet',
+  EXCEL_SHEET_NAME: 'レシート記録',
+  EXCEL_HEADERS: [
+    '日付',
+    '区分(家計/事業用)',
+    '店舗・会社名',
+    '税込金額',
+    '決済手段',
+    '主な品目',
+    'ファイル名',
+    '記録日時',
+  ],
+
+  TIMEZONE: 'Asia/Tokyo',
+
+  // PropertiesService キー名
+  PROPERTY_KEYS: {
+    GEMINI_API_KEY: 'GEMINI_API_KEY',
+    RECEIPT_FOLDER_ID: 'RECEIPT_FOLDER_ID',
+    DOCUMENT_FOLDER_ID: 'DOCUMENT_FOLDER_ID',
+    EXCEL_FILE_NAME: 'EXCEL_FILE_NAME',
+    GEMINI_MODEL: 'GEMINI_MODEL',
+  },
+};
+
+const ConfigService = {
+  /**
+   * 必須のスクリプトプロパティを取得する。未設定時はエラーを送出する。
+   * @param {string} key
+   * @return {string}
+   */
+  getRequiredProperty(key) {
+    const value = PropertiesService.getScriptProperties().getProperty(key);
+    const trimmed = value ? value.trim() : '';
+    if (!trimmed) {
+      throw new Error(
+        `スクリプトプロパティ "${key}" が設定されていません。GASエディタの「プロジェクトの設定」から設定してください。`
+      );
+    }
+    return trimmed;
+  },
+
+  /**
+   * 任意のスクリプトプロパティを取得する。未設定または空文字時はデフォルト値を返す。
+   * @param {string} key
+   * @param {string} defaultValue
+   * @return {string}
+   */
+  getOptionalProperty(key, defaultValue) {
+    const value = PropertiesService.getScriptProperties().getProperty(key);
+    const trimmed = value ? value.trim() : '';
+    return trimmed || defaultValue;
+  },
+
+  /** @return {string} */
+  getGeminiApiKey() {
+    return this.getRequiredProperty(CONFIG.PROPERTY_KEYS.GEMINI_API_KEY);
+  },
+
+  /** @return {string} */
+  getGeminiModel() {
+    return this.getOptionalProperty(
+      CONFIG.PROPERTY_KEYS.GEMINI_MODEL,
+      CONFIG.DEFAULT_GEMINI_MODEL
+    );
+  },
+
+  /** @return {string} */
+  getReceiptFolderId() {
+    return this.getRequiredProperty(CONFIG.PROPERTY_KEYS.RECEIPT_FOLDER_ID);
+  },
+
+  /** @return {string} */
+  getDocumentFolderId() {
+    return this.getRequiredProperty(CONFIG.PROPERTY_KEYS.DOCUMENT_FOLDER_ID);
+  },
+
+  /** @return {string} */
+  getExcelFileName() {
+    return this.getOptionalProperty(
+      CONFIG.PROPERTY_KEYS.EXCEL_FILE_NAME,
+      CONFIG.DEFAULT_EXCEL_FILE_NAME
+    );
+  },
+};

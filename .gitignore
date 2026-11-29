@@ -1,0 +1,17 @@
+# clasp credentials and script binding
+.clasp.json
+.clasprc.json
+
+# Node / dependencies
+node_modules/
+
+# Environment variables & logs
+.env
+.env.*
+*.log
+
+# OS / Editor artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

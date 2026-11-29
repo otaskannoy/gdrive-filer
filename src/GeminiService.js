@@ -1,0 +1,240 @@
+/**
+ * Gemini API (VLM) による書類・レシート解析クライアント
+ */
+
+const GeminiService = {
+  DOCUMENT_RESPONSE_SCHEMA: {
+    type: 'OBJECT',
+    properties: {
+      date: {
+        type: 'STRING',
+        description:
+          '書類の発行日・取引日・作成日を西暦8桁 YYYYMMDD 形式で返す。和暦は西暦に変換し、不明時は 00000000 を返す。',
+      },
+      companyName: {
+        type: 'STRING',
+        description: '発行元の会社名・団体名・店舗名。不明時は 不明 を返す。',
+      },
+      amount: {
+        type: 'INTEGER',
+        description:
+          '税込合計金額の整数（円）。請求額・支払総額を対象とし、金額記載のない書類は 0 を返す。',
+      },
+    },
+    required: ['date', 'companyName', 'amount'],
+  },
+
+  RECEIPT_RESPONSE_SCHEMA: {
+    type: 'OBJECT',
+    properties: {
+      date: {
+        type: 'STRING',
+        description:
+          '購入日・取引日を西暦8桁 YYYYMMDD 形式で返す。和暦は西暦に変換し、不明時は 00000000 を返す。',
+      },
+      category: {
+        type: 'STRING',
+        enum: ['家計', '事業用'],
+        description: '購入品目と店舗名から「家計」または「事業用」を判定する。',
+      },
+      companyName: {
+        type: 'STRING',
+        description: '店舗名・会社名。不明時は 不明 を返す。',
+      },
+      amount: {
+        type: 'INTEGER',
+        description: '税込合計金額の整数（円）。不明時は 0 を返す。',
+      },
+      paymentMethod: {
+        type: 'STRING',
+        description:
+          '決済手段（Visa/Mastercard/JCB/AMEX等のクレジットカードブランド、PayPay/d払い/楽天ペイ等のバーコード決済名、Suica等の交通系IC、QUICPay/iD、現金など。不明時は 不明）。',
+      },
+      mainItems: {
+        type: 'STRING',
+        description: '主な購入品目の簡潔な要約（例: 食料品・日用品、事務用品・文具など）。',
+      },
+    },
+    required: [
+      'date',
+      'category',
+      'companyName',
+      'amount',
+      'paymentMethod',
+      'mainItems',
+    ],
+  },
+
+  DOCUMENT_PROMPT: [
+    '添付されたPDFまたは画像の書類内容を視覚的に解析し、以下のJSONスキーマに従って情報を抽出してください。',
+    'ファイル名などの外部情報に頼らず、必ず画像・文書内の記載内容から判断してください。',
+    '',
+    '【抽出ルール】',
+    '1. date: 発行日・取引日・作成日を西暦8桁の YYYYMMDD 形式で出力してください。',
+    '   - 和暦（例: 令和7年3月15日、R7.3.15、平成30年など）は西暦に変換してください（令和N年 = 2018 + N年、平成N年 = 1988 + N年）。',
+    '   - 日付が読み取れない場合は "00000000" としてください。',
+    '2. companyName: 発行元の会社名・自治体名・病院名・店舗名などを簡潔に出力してください。',
+    '   - 読み取れない場合は "不明" としてください。',
+    '3. amount: 税込の合計金額・請求金額を整数（円）で出力してください。',
+    '   - 小計や単価ではなく最終的な合計金額・請求金額を優先してください。',
+    '   - 案内状・通知書・契約書など金額の記載がない書類は 0 としてください。',
+  ].join('\n'),
+
+  RECEIPT_PROMPT: [
+    '添付されたPDFまたは画像のレシート・領収書を視覚的に解析し、以下のJSONスキーマに従って情報を抽出してください。',
+    'ファイル名などの外部情報に頼らず、必ずレシート内の印字・ロゴ・明細内容から判断してください。',
+    '',
+    '【抽出ルール】',
+    '1. date: 購入日・利用日を西暦8桁の YYYYMMDD 形式で出力してください。',
+    '   - 和暦（令和N年 = 2018 + N年、平成N年 = 1988 + N年）は西暦に変換してください。',
+    '   - 日付が読み取れない場合は "00000000" としてください。',
+    '2. category: 品目と店舗名から「家計」または「事業用」のいずれかを判定してください。',
+    '   - 家計: スーパー・コンビニの食料品、日用品、家族の医療費、個人的な外食・娯楽・衣類など。',
+    '   - 事業用: 事務用品、PC周辺機器、ソフトウェア・通信費、業務書籍、仕事上の交通費・打合せ飲食・宅配便など。',
+    '3. companyName: 店舗名・会社名を簡潔に出力してください（支店名や不要な装飾は適宜省略可）。不明時は "不明"。',
+    '4. amount: 最終的な税込合計金額を整数（円）で出力してください。小計・お預り・お釣りと混同しないでください。不明時は 0。',
+    '5. paymentMethod: レシート記載の決済手段を具体的に出力してください。',
+    '   - クレジットカードの場合は可能な限りブランド名（Visa, Mastercard, JCB, AMEX 等）を含めてください。',
+    '   - PayPay, d払い, 楽天ペイ, au PAY 等のコード決済、Suica/PASMO 等の交通系IC、QUICPay, iD, 現金 などを判別してください。',
+    '   - 記載がなく判断できない場合は "不明" としてください。',
+    '6. mainItems: 購入品目を日本語で簡潔に要約してください（例: "食料品・飲料", "コピー用紙・ペン"）。不明時は "不明"。',
+  ].join('\n'),
+
+  /**
+   * 書類（PDF/JPEG）を解析する。
+   * @param {GoogleAppsScript.Base.Blob} blob
+   * @param {string} apiKey
+   * @param {string} model
+   * @return {{date: string, companyName: string, amount: number}}
+   */
+  analyzeDocument(blob, apiKey, model) {
+    return this.callGenerateContent_(
+      blob,
+      this.DOCUMENT_PROMPT,
+      this.DOCUMENT_RESPONSE_SCHEMA,
+      apiKey,
+      model
+    );
+  },
+
+  /**
+   * レシート（PDF/JPEG）を解析する。
+   * @param {GoogleAppsScript.Base.Blob} blob
+   * @param {string} apiKey
+   * @param {string} model
+   * @return {{
+   *   date: string,
+   *   category: string,
+   *   companyName: string,
+   *   amount: number,
+   *   paymentMethod: string,
+   *   mainItems: string
+   * }}
+   */
+  analyzeReceipt(blob, apiKey, model) {
+    return this.callGenerateContent_(
+      blob,
+      this.RECEIPT_PROMPT,
+      this.RECEIPT_RESPONSE_SCHEMA,
+      apiKey,
+      model
+    );
+  },
+
+  /**
+   * Gemini API の generateContent エンドポイントを呼び出し、構造化JSONを返す。
+   * 429 / 500 / 503 発生時は指数バックオフで最大2回リトライする。
+   * @param {GoogleAppsScript.Base.Blob} blob
+   * @param {string} prompt
+   * @param {Object} responseSchema
+   * @param {string} apiKey
+   * @param {string} model
+   * @return {Object}
+   * @private
+   */
+  callGenerateContent_(blob, prompt, responseSchema, apiKey, model) {
+    const endpoint =
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+
+    const payload = {
+      contents: [
+        {
+          role: 'user',
+          parts: [
+            { text: prompt },
+            {
+              inlineData: {
+                mimeType: blob.getContentType(),
+                data: Utilities.base64Encode(blob.getBytes()),
+              },
+            },
+          ],
+        },
+      ],
+      generationConfig: {
+        temperature: 0.1,
+        responseMimeType: 'application/json',
+        responseSchema,
+      },
+    };
+
+    const options = {
+      method: 'post',
+      contentType: 'application/json',
+      headers: {
+        'x-goog-api-key': apiKey,
+      },
+      payload: JSON.stringify(payload),
+      muteHttpExceptions: true,
+    };
+
+    const retryDelaysMs = [5000, 10000];
+    let response;
+    let statusCode = 0;
+    let responseText = '';
+
+    for (let attempt = 0; attempt <= retryDelaysMs.length; attempt += 1) {
+      response = UrlFetchApp.fetch(endpoint, options);
+      statusCode = response.getResponseCode();
+      responseText = response.getContentText();
+
+      if (statusCode === 200) {
+        break;
+      }
+
+      const isRetryable = statusCode === 429 || statusCode === 500 || statusCode === 503;
+      if (isRetryable && attempt < retryDelaysMs.length) {
+        const waitMs = retryDelaysMs[attempt];
+        console.warn(
+          `[Gemini] HTTP ${statusCode} のため ${waitMs}ms 待機してリトライします (attempt ${attempt + 1}/${retryDelaysMs.length})`
+        );
+        Utilities.sleep(waitMs);
+        continue;
+      }
+
+      throw new Error(
+        `Gemini API エラー (HTTP ${statusCode}): ${responseText.slice(0, 500)}`
+      );
+    }
+
+    const parsedBody = JSON.parse(responseText);
+    if (parsedBody.promptFeedback && parsedBody.promptFeedback.blockReason) {
+      throw new Error(
+        `Gemini API により入力がブロックされました: ${parsedBody.promptFeedback.blockReason}`
+      );
+    }
+
+    const candidate = parsedBody.candidates && parsedBody.candidates[0];
+    const parts = candidate && candidate.content && candidate.content.parts;
+    const jsonText = parts && parts[0] && parts[0].text;
+
+    if (!jsonText) {
+      const finishReason = candidate ? candidate.finishReason : 'UNKNOWN';
+      throw new Error(
+        `Gemini API から有効なJSON出力を取得できませんでした (finishReason: ${finishReason})`
+      );
+    }
+
+    return JSON.parse(jsonText);
+  },
+};
