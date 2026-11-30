@@ -85,7 +85,7 @@
 ### 4.1 設定管理・セキュリティ
 - APIキーやフォルダIDはソースコードに直書きせず、`PropertiesService.getScriptProperties()` のみで管理する。
   - 必須: `GEMINI_API_KEY`, `RECEIPT_FOLDER_ID`, `DOCUMENT_FOLDER_ID`
-  - 任意: `EXCEL_FILE_NAME`（デフォルト `家計簿_レシート記録.xlsx`）, `GEMINI_MODEL`（デフォルト `gemini-2.5-flash`）
+  - 任意: `EXCEL_FILE_NAME`（デフォルト `家計簿_レシート記録.xlsx`）, `GEMINI_MODEL`（デフォルト `gemini-2.5-flash`）, `BACKUP_FOLDER_ID`（未設定時はレシートフォルダ配下の `backup` サブフォルダ）
 - `.clasp.json` や `.clasprc.json` は `.gitignore` 対象であり、Git へコミットしない（テンプレートは `.clasp.json.example`）。
 - `src/appsscript.json` 以外のルート配下ファイル（`AGENTS.md`, `doc/` 等）は `rootDir: "src"` により `clasp push` 対象外。
 
@@ -103,10 +103,12 @@
 - 家族が Excel で直接開く運用を妨げないよう、Google スプレッドシートへ置き換えずフォルダ内の `.xlsx` のファイル ID を維持して上書き更新する。
 - 更新手順（Drive API v3）:
   1. 既存 `.xlsx` を一時スプレッドシートへ変換コピー（共有フォルダ汚染防止のため `parents` 無指定。新規時は `SpreadsheetApp.create` + ヘッダー書込）。
-  2. 解析済み全行を末尾に一括追記し、`SpreadsheetApp.flush()` で確定。
+  2. `CONFIG.EXCEL_SHEET_NAME` シートを取得（不在時は新規作成）し、解析済み全行を末尾に一括追記して `SpreadsheetApp.flush()` で確定。
   3. Drive API v3 の `export` エンドポイント（`UrlFetchApp` + `ScriptApp.getOAuthToken()`）で `.xlsx` バイナリを取得。
-  4. `Drive.Files.update` で既存ファイル ID を維持したままバイナリ上書き（新規時は `Drive.Files.create`）。
-  5. `finally` ブロックで `Drive.Files.remove` により一時スプレッドシートを確実に完全削除。
+  4. 既存 `.xlsx` 上書き直前に、元の `.xlsx` バイナリをそのまま `*_backup_yyyyMMdd_HHmmss.xlsx` として世代コピー保存し、作成から **7日間** を経過した管理対象バックアップをゴミ箱へ自動整理する（保存先は `BACKUP_FOLDER_ID` またはレシートフォルダ配下の `backup` サブフォルダ）。
+  5. `Drive.Files.update` で既存ファイル ID を維持したままバイナリ上書き（新規時は `Drive.Files.create`）。
+  6. `finally` ブロックで `Drive.Files.remove` により一時スプレッドシートを確実に完全削除。
+- **運用上の注意**: Sheets 往復により Excel 固有の高度な書式・条件付き書式・マクロ等は失われる可能性があり、また人間の同時編集は `LockService` で防げないため、バッチ実行時間帯の Excel 編集を避ける運用とする。
 - **重要順序**: レシートバッチでは記帳漏れを防ぐため、**先に `.xlsx` 更新を完了させてから**ファイルをリネームする。
 
 ### 4.5 GAS制限・レート制限対策
