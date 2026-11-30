@@ -11,6 +11,7 @@ const CONFIG = {
   API_WAIT_MS: 4000,
   MAX_FILE_SIZE_BYTES: 15 * 1024 * 1024, // 15MB
   MAX_EXECUTION_MS: 270000, // 4分30秒（6分制限手前で安全終了）
+  MAX_COMMIT_EXECUTION_MS: 315000, // 5分15秒（Excel追記・退避・リネームを安全に完了させる上限）
   LOCK_WAIT_MS: 10000,
 
   // 対象ファイル・リネーム判定
@@ -41,6 +42,7 @@ const CONFIG = {
     DOCUMENT_FOLDER_ID: 'DOCUMENT_FOLDER_ID',
     EXCEL_FILE_NAME: 'EXCEL_FILE_NAME',
     GEMINI_MODEL: 'GEMINI_MODEL',
+    PENDING_RECEIPT_RENAMES: 'PENDING_RECEIPT_RENAMES',
   },
 };
 
@@ -99,5 +101,46 @@ const ConfigService = {
       CONFIG.PROPERTY_KEYS.EXCEL_FILE_NAME,
       CONFIG.DEFAULT_EXCEL_FILE_NAME
     );
+  },
+
+  /**
+   * Excel追記済み・リネーム未完了の退避マップ（{ [fileId]: newFileName }）を取得する。
+   * @return {Object<string, string>}
+   */
+  getPendingReceiptRenames() {
+    const raw = PropertiesService.getScriptProperties().getProperty(
+      CONFIG.PROPERTY_KEYS.PENDING_RECEIPT_RENAMES
+    );
+    if (!raw || !raw.trim()) {
+      return {};
+    }
+
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed;
+      }
+      console.warn('[Config] PENDING_RECEIPT_RENAMES の形式が不正なため空マップとして扱います。');
+      return {};
+    } catch (err) {
+      console.warn(
+        `[Config] PENDING_RECEIPT_RENAMES のJSON解析に失敗しました (${err.message})。空マップとして扱います。`
+      );
+      return {};
+    }
+  },
+
+  /**
+   * Excel追記済み・リネーム未完了の退避マップを保存する。空の場合はプロパティを削除する。
+   * @param {Object<string, string>} pendingMap
+   */
+  savePendingReceiptRenames(pendingMap) {
+    const props = PropertiesService.getScriptProperties();
+    const keys = pendingMap ? Object.keys(pendingMap) : [];
+    if (keys.length === 0) {
+      props.deleteProperty(CONFIG.PROPERTY_KEYS.PENDING_RECEIPT_RENAMES);
+      return;
+    }
+    props.setProperty(CONFIG.PROPERTY_KEYS.PENDING_RECEIPT_RENAMES, JSON.stringify(pendingMap));
   },
 };

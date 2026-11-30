@@ -67,6 +67,15 @@ const DriveService = {
   },
 
   /**
+   * ファイルIDからDriveファイルを取得する。
+   * @param {string} fileId
+   * @return {GoogleAppsScript.Drive.File}
+   */
+  getFileById(fileId) {
+    return DriveApp.getFileById(fileId);
+  },
+
+  /**
    * ファイルをリネームする。
    * @param {GoogleAppsScript.Drive.File} file
    * @param {string} newName
