@@ -278,3 +278,27 @@
   - **Q-002（継続）**: 利用者ローカル環境での `clasp push`、スクリプトプロパティ設定、`checkConfig` 実行、およびテストファイルを用いた GAS 実機検証をいつ実施するか。
     - ステータス: Open（GAS 実機環境・スクリプトプロパティ・テストファイルが未設定のため実機未検証）
     - 次アクション: `clasp` 利用可能環境で `README.md` の Step 1〜Step 5 に従ってデプロイ・疎通確認を実施する。
+
+---
+
+## [Session: 2026-11-30 21:11 JST (Antigravity)] PR #7 マージおよび Issue #2・#6 対応（シート名指定・同名ファイル最新採用）
+
+- **担当AI**: Antigravity (Gemini系モデル / 正確なビルド・バージョン番号は実行環境から取得できないため記載不可)
+- **議論テーマ**: PR #7（Issue #1 対応）の `main` マージ完了および次 PR（Issue #2: Excel 記録シート名指定、Issue #6: 同名ファイル最新採用）の実装・テスト
+- **前提確認**:
+  - `AGENTS.md` 全文および `doc/handover.md`（同期元: `2026-11-30 20:35 JST` セッション）を確認した。
+  - `doc/devlog-0001.md` の直近セッション（260〜280行目）を確認した（過去の旧形式セクションおよび中間経緯は `AGENTS.md` と `doc/handover.md` に集約済みのため再参照していない）。
+  - `src/ExcelService.js` および `src/DriveService.js` の全行を確認した（GAS 実機環境は未参照）。
+- **関連コミット / 変更ファイル**: マージ後 `main` `1ca0bcc` 上にブランチ `fix/issue-2-6-excel-sheet-and-lookup` を作成（対象: `src/DriveService.js`, `src/ExcelService.js`, `doc/devlog-0001.md`, `doc/handover.md`）
+
+### 証拠・決定・未確定事項
+- **[RESOLVED: Q-20261130-02]** PR #7 に対するレビュー（修正必須指摘なし・設計妥当）を確認したうえで、`gh pr merge 7 --merge --delete-branch` を実行し、`main`（`1ca0bcc`）へマージおよび `fix/issue-1-receipt-idempotency` ブランチを削除したため、`Q-20261130-02` をクローズする（根拠: `gh pr view 7`, `gh pr merge 7` 出力）。
+- **[FACT-20261130-08]** ブランチ `fix/issue-2-6-excel-sheet-and-lookup` 上で、`src/DriveService.js`（`findFileByNameInFolder` で対象ファイルを全件収集し、複数件存在時は警告ログを出力して `getLastUpdated()` が最新のファイルを返す）および `src/ExcelService.js`（`spreadsheet.getSheets()[0]` 固定を廃止し、`getSheetByName(CONFIG.EXCEL_SHEET_NAME)` で取得、不在時は `insertSheet` で作成してヘッダー書込）を実装した（根拠: 修正後の `src/DriveService.js`, `src/ExcelService.js`）。
+- **[FACT-20261130-09]** `npm run format:check`、`npm run lint`（0 errors, 0 warnings）、および Issue #2・#6 に関する 7 シナリオの Node.js ユニットテスト（`ALL 7 ISSUE-2 AND ISSUE-6 SCENARIOS PASSED`）がすべて通過した（根拠: 各コマンド実行結果）。
+- **[OPEN]**
+  - **Q-20261130-03**: Issue `#2` + `#6` PR のレビュー・マージ完了後、次の PR（Issue `#4`: `GeminiService` のネットワーク例外リトライ）へ進むタイミング。
+    - ステータス: Open（PR 作成後のレビュー・マージ待ち）
+    - 次アクション: PR 作成後、レビュー確認およびマージ完了次第 `main` を pull して Issue `#4` ブランチを作成する。
+  - **Q-002（継続）**: 利用者ローカル環境での `clasp push`、スクリプトプロパティ設定、`checkConfig` 実行、およびテストファイルを用いた GAS 実機検証をいつ実施するか。
+    - ステータス: Open（GAS 実機環境・スクリプトプロパティ・テストファイルが未設定のため実機未検証）
+    - 次アクション: `clasp` 利用可能環境で `README.md` の Step 1〜Step 5 に従ってデプロイ・疎通確認を実施する。
