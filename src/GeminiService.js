@@ -55,14 +55,7 @@ const GeminiService = {
         description: '主な購入品目の簡潔な要約（例: 食料品・日用品、事務用品・文具など）。',
       },
     },
-    required: [
-      'date',
-      'category',
-      'companyName',
-      'amount',
-      'paymentMethod',
-      'mainItems',
-    ],
+    required: ['date', 'category', 'companyName', 'amount', 'paymentMethod', 'mainItems'],
   },
 
   DOCUMENT_PROMPT: [
@@ -153,8 +146,7 @@ const GeminiService = {
    * @private
    */
   callGenerateContent_(blob, prompt, responseSchema, apiKey, model) {
-    const endpoint =
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 
     const payload = {
       contents: [
@@ -189,13 +181,11 @@ const GeminiService = {
     };
 
     const retryDelaysMs = [5000, 10000];
-    let response;
-    let statusCode = 0;
     let responseText = '';
 
     for (let attempt = 0; attempt <= retryDelaysMs.length; attempt += 1) {
-      response = UrlFetchApp.fetch(endpoint, options);
-      statusCode = response.getResponseCode();
+      const response = UrlFetchApp.fetch(endpoint, options);
+      const statusCode = response.getResponseCode();
       responseText = response.getContentText();
 
       if (statusCode === 200) {
@@ -212,9 +202,7 @@ const GeminiService = {
         continue;
       }
 
-      throw new Error(
-        `Gemini API エラー (HTTP ${statusCode}): ${responseText.slice(0, 500)}`
-      );
+      throw new Error(`Gemini API エラー (HTTP ${statusCode}): ${responseText.slice(0, 500)}`);
     }
 
     const parsedBody = JSON.parse(responseText);

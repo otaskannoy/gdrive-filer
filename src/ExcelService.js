@@ -55,9 +55,7 @@ const ExcelService = {
       }
 
       const startRow = sheet.getLastRow() + 1;
-      sheet
-        .getRange(startRow, 1, rows.length, CONFIG.EXCEL_HEADERS.length)
-        .setValues(rows);
+      sheet.getRange(startRow, 1, rows.length, CONFIG.EXCEL_HEADERS.length).setValues(rows);
 
       // エクスポート前にシートへの変更を確実に反映させる
       SpreadsheetApp.flush();
@@ -137,9 +135,6 @@ const ExcelService = {
       );
     }
 
-    return response
-      .getBlob()
-      .setContentType(CONFIG.EXCEL_MIME_TYPE)
-      .setName(excelFileName);
+    return response.getBlob().setContentType(CONFIG.EXCEL_MIME_TYPE).setName(excelFileName);
   },
 };

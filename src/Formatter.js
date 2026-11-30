@@ -75,11 +75,7 @@ const Formatter = {
     }
 
     const dt = new Date(year, month - 1, day);
-    if (
-      dt.getFullYear() !== year ||
-      dt.getMonth() !== month - 1 ||
-      dt.getDate() !== day
-    ) {
+    if (dt.getFullYear() !== year || dt.getMonth() !== month - 1 || dt.getDate() !== day) {
       return '00000000';
     }
 
@@ -110,7 +106,7 @@ const Formatter = {
   sanitizeCompanyName(rawName) {
     let cleaned = String(rawName || '')
       .replace(/\u3000/g, ' ')
-      .replace(/[\\/:*?"<>|\-\x00-\x1f\x7f]/g, '')
+      .replace(/[\\/:*?"<>|\p{Cc}-]/gu, '')
       .replace(/\s+/g, ' ')
       .replace(/^[.\s]+|[.\s]+$/g, '');
 

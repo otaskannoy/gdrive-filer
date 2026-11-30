@@ -27,17 +27,9 @@ function runDocumentBatch() {
 function setupTriggers() {
   clearTriggers();
 
-  ScriptApp.newTrigger('runReceiptBatch')
-    .timeBased()
-    .everyDays(1)
-    .atHour(2)
-    .create();
+  ScriptApp.newTrigger('runReceiptBatch').timeBased().everyDays(1).atHour(2).create();
 
-  ScriptApp.newTrigger('runDocumentBatch')
-    .timeBased()
-    .everyDays(1)
-    .atHour(3)
-    .create();
+  ScriptApp.newTrigger('runDocumentBatch').timeBased().everyDays(1).atHour(3).create();
 
   console.log(
     '[Trigger] 登録完了: runReceiptBatch (毎日 02:00台), runDocumentBatch (毎日 03:00台)'
@@ -100,9 +92,7 @@ function checkConfig() {
 function withScriptLock_(jobName, taskFn) {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(CONFIG.LOCK_WAIT_MS)) {
-    console.warn(
-      `[${jobName}] 別のバッチが実行中のため、今回の実行をスキップしました。`
-    );
+    console.warn(`[${jobName}] 別のバッチが実行中のため、今回の実行をスキップしました。`);
     return;
   }
 

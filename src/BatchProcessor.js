@@ -82,11 +82,7 @@ const BatchProcessor = {
       const category = Formatter.normalizeCategory(analysis.category);
       const paymentMethod = Formatter.sanitizeCellText(analysis.paymentMethod, '不明');
       const mainItems = Formatter.sanitizeCellText(analysis.mainItems, '不明');
-      const recordedAt = Utilities.formatDate(
-        new Date(),
-        CONFIG.TIMEZONE,
-        'yyyy/MM/dd HH:mm'
-      );
+      const recordedAt = Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'yyyy/MM/dd HH:mm');
 
       succeededItems.push({
         file,
@@ -113,9 +109,7 @@ const BatchProcessor = {
       succeededItems.forEach((item) => {
         try {
           DriveService.renameFile(item.file, item.newFileName);
-          console.log(
-            `[ReceiptBatch] リネーム完了: "${item.oldName}" -> "${item.newFileName}"`
-          );
+          console.log(`[ReceiptBatch] リネーム完了: "${item.oldName}" -> "${item.newFileName}"`);
         } catch (renameError) {
           console.error(
             `[ReceiptBatch] リネーム失敗 "${item.oldName}" -> "${item.newFileName}": ${renameError.message}`
@@ -163,9 +157,7 @@ const BatchProcessor = {
         succeededCount += 1;
       } catch (err) {
         errorCount += 1;
-        console.error(
-          `[Batch] ファイル処理失敗 "${file.getName()}": ${err.stack || err.message}`
-        );
+        console.error(`[Batch] ファイル処理失敗 "${file.getName()}": ${err.stack || err.message}`);
       }
     }
 

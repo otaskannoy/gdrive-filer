@@ -185,3 +185,72 @@
   - **Q-002（継続）**: 利用者ローカル環境での `clasp push`、スクリプトプロパティ設定、`checkConfig` 実行、およびテストファイルを用いた GAS 実機検証をいつ実施するか。
     - ステータス: Open（本環境には Node.js / `clasp` および GAS 実行権限・テストファイルが存在しないため未検証）
     - 次アクション: Node.js / `clasp` が利用可能な環境で `README.md` の Step 1〜Step 5 に従ってデプロイ・疎通確認を実施する。
+
+---
+
+## [Session: 2026-11-30 19:58 JST (Antigravity)] ESLint v10 導入・GAS用設定作成および検出エラー2件の修正
+
+- **担当AI**: Antigravity (Gemini系モデル / 正確なビルド・バージョン番号は実行環境から取得できないため記載不可)
+- **議論テーマ**: `gh` CLI 疎通確認、`nvm` 経由での Node.js / ESLint v10 導入、GAS 向け `eslint.config.mjs` 作成、および検出された 2 件の ESLint エラー修正
+- **前提確認**:
+  - `AGENTS.md` 全文および `doc/handover.md`（同期元: `2026-11-29 22:14 JST` セッション）を確認した。
+  - `doc/devlog-0001.md` の直近セッション（168〜187行目）を確認した（過去の旧形式セクションおよび中間経緯は `AGENTS.md` と `doc/handover.md` に集約済みのため再参照していない）。
+  - `src/Formatter.js`, `src/GeminiService.js`, `src/Main.js`, `package.json` および `git status` を確認した（`clasp` による GAS 実機デプロイ状態は未参照）。
+- **関連コミット / 変更ファイル**: 未コミット（基準コミット `ffce81d` 上に `eslint.config.mjs`, `package.json`, `package-lock.json`, `src/Formatter.js`, `src/GeminiService.js`, `doc/devlog-0001.md`, `doc/handover.md` を追加・更新）
+
+### 証拠・決定・未確定事項
+- **[RESOLVED: Q-20261129-01]** `git status` によりローカル `main` ブランチが `origin/main` と同期済み（`Your branch is up to date with 'origin/main'`）であることを確認したため、`Q-20261129-01` をクローズする（根拠: `git status` 出力）。
+- **[FACT-20261130-01]** WSL 環境にて `gh` CLI 認証（対象リポジトリのオープン Issue / PR は各 0 件）および `nvm` 経由での Node.js v26.13.1 / ESLint v10.16.0（`@eslint/js` v10.0.1, `globals` v17.14.0）の導入を確認した（根拠: `gh issue list` / `gh pr list` / `node -v` / `eslint --version` / `package.json`）。
+- **[FACT-20261130-02]** ESLint v10（`js.configs.recommended`）を `src/*.js` に対して実行した結果、GAS 固有グローバル変数の宣言・参照に起因する項目を除き、実コード上のエラー 2 件を検出した：`src/Formatter.js` 113行目（`no-control-regex`: `\x00-\x1f\x7f`）および `src/GeminiService.js` 193行目（`no-useless-assignment`: 未使用の初期値 `statusCode = 0`）（根拠: ESLint 実行結果および各ソースファイル）。
+- **[FACT-20261130-03]** `eslint.config.mjs` を新規作成し、`package.json` に `"lint": "eslint src/"` を追加したうえで、`src/Formatter.js`（`\p{Cc}` + `u` フラグへ変更）および `src/GeminiService.js`（`response` と `statusCode` をループ内 `const` 化）を修正し、`npm run lint` の通過（0 errors, 0 warnings）および `Formatter.sanitizeCompanyName` の挙動を Node.js で検証した（根拠: 修正後のファイル内容および実行コマンド結果）。
+- **[DECISION]** 今後の `src/*.js` 変更時は `npm run lint`（ESLint v10 + `eslint.config.mjs`）による静的チェックを標準検証手順として実施する（根拠: `FACT-20261130-01`, `FACT-20261130-03`）。
+- **[OPEN]**
+  - **Q-20261130-01**: ESLint 設定（`eslint.config.mjs`, `package.json`, `package-lock.json`）および `src/Formatter.js`, `src/GeminiService.js`, 開発ログ更新分のコミット・`origin/main` へのプッシュを実施するか。
+    - ステータス: Open（ユーザー指示待ち）
+    - 次アクション: ユーザーの指示があり次第 `git add` / `git commit` / `git push` を実施する。
+  - **Q-002（継続）**: 利用者ローカル環境での `clasp push`、スクリプトプロパティ設定、`checkConfig` 実行、およびテストファイルを用いた GAS 実機検証をいつ実施するか。
+    - ステータス: Open（GAS 実機環境・スクリプトプロパティ・テストファイルが未設定のため実機未検証）
+    - 次アクション: `clasp` 利用可能環境で `README.md` の Step 1〜Step 5 に従ってデプロイ・疎通確認を実施する。
+
+---
+
+## [Session: 2026-11-30 20:05 JST (Antigravity)] Prettier・eslint-config-prettier 導入およびフォーマット設定整備
+
+- **担当AI**: Antigravity (Gemini系モデル / 正確なビルド・バージョン番号は実行環境から取得できないため記載不可)
+- **議論テーマ**: Prettier と `eslint-config-prettier` の導入、`.prettierrc.json` / `.prettierignore` 作成、`eslint.config.mjs` と `package.json` の更新、および `src/` のフォーマット適用と再検証
+- **前提確認**:
+  - `AGENTS.md` 全文および `doc/handover.md`（同期元: `2026-11-30 19:58 JST` セッション）を確認した。
+  - `doc/devlog-0001.md` の直近セッション（189〜213行目）を確認した（過去の旧形式セクションおよび中間経緯は `AGENTS.md` と `doc/handover.md` に集約済みのため再参照していない）。
+  - `package.json`（更新後32行）および `eslint.config.mjs` を確認した（`clasp` による GAS 実機デプロイ状態は未参照）。
+- **関連コミット / 変更ファイル**: 未コミット（基準コミット `ffce81d` 上に `.prettierrc.json`, `.prettierignore`, `eslint.config.mjs`, `package.json`, `package-lock.json`, `src/*.js`, `doc/devlog-0001.md`, `doc/handover.md` を追加・更新）
+
+### 証拠・決定・未確定事項
+- **[FACT-20261130-04]** `prettier` (`^3.10.1`) および `eslint-config-prettier` (`^10.1.9`) を `devDependencies` へ導入し、`.prettierrc.json`（`singleQuote: true`, `semi: true`, `trailingComma: "es5"`, `printWidth: 100`, `tabWidth: 2`, `endOfLine: "lf"`）、`.prettierignore`（`node_modules/`, `package-lock.json`, `doc/devlog-*.md`）、`eslint.config.mjs`（末尾へ `eslintConfigPrettier` 追加）、および `package.json`（`"format"`, `"format:check"` 追加）を整備した。`npm run format`、`npm run format:check`、`npm run lint`、および `Formatter.sanitizeCompanyName` の Node.js 動作確認がいずれも終了コード 0 で通過した（根拠: `package.json`, `eslint.config.mjs`, `.prettierrc.json`, `.prettierignore` およびコマンド実行結果）。
+- **[DECISION]** 追記専用ログ `doc/devlog-*.md` への誤フォーマットによる Append-Only ルール違反を防ぐため `.prettierignore` で除外を固定し、今後のコード変更時は `npm run format:check` と `npm run lint` を標準検証手順とする（根拠: `FACT-20261130-04`, `AGENTS.md` セクション 3.1）。
+- **[OPEN]**
+  - **Q-20261130-01（継続）**: ESLint・Prettier 設定（`eslint.config.mjs`, `.prettierrc.json`, `.prettierignore`, `package.json`, `package-lock.json`）、`src/` 修正・フォーマット分、および開発ログ更新分のコミット・`origin/main` へのプッシュを実施するか。
+    - ステータス: Open（ユーザー指示待ち）
+    - 次アクション: ユーザーの指示があり次第 `git add` / `git commit` / `git push` を実施する。
+  - **Q-002（継続）**: 利用者ローカル環境での `clasp push`、スクリプトプロパティ設定、`checkConfig` 実行、およびテストファイルを用いた GAS 実機検証をいつ実施するか。
+    - ステータス: Open（GAS 実機環境・スクリプトプロパティ・テストファイルが未設定のため実機未検証）
+    - 次アクション: `clasp` 利用可能環境で `README.md` の Step 1〜Step 5 に従ってデプロイ・疎通確認を実施する。
+
+---
+
+## [Session: 2026-11-30 20:06 JST (Antigravity)] ESLint・Prettier導入および修正分のコミット・プッシュ（Q-20261130-01クローズ）
+
+- **担当AI**: Antigravity (Gemini系モデル / 正確なビルド・バージョン番号は実行環境から取得できないため記載不可)
+- **議論テーマ**: ESLint・Prettier 設定、`src/` 修正・フォーマット分、および開発ログ更新分のコミットおよび `origin/main` へのプッシュ（`Q-20261130-01` クローズ）
+- **前提確認**:
+  - `AGENTS.md` 全文および `doc/handover.md`（同期元: `2026-11-30 20:05 JST` セッション）を確認した。
+  - `doc/devlog-0001.md` の直近セッション（216〜236行目）を確認した（過去の旧形式セクションおよび中間経緯は `AGENTS.md` と `doc/handover.md` に集約済みのため再参照していない）。
+  - `clasp` による GAS 実機デプロイ状態は未参照。
+- **関連コミット / 変更ファイル**: 本セッション完了後にコミット・`origin/main` へプッシュ予定（対象: `.prettierignore`, `.prettierrc.json`, `eslint.config.mjs`, `package.json`, `package-lock.json`, `src/*.js`, `doc/devlog-0001.md`, `doc/handover.md`）
+
+### 証拠・決定・未確定事項
+- **[FACT-20261130-05]** ユーザーより現在の未コミット変更を `origin/main` へプッシュする旨の明示指示があった（根拠: 本セッションのユーザー明示指示）。
+- **[RESOLVED: Q-20261130-01]** ESLint・Prettier 設定（`.prettierignore`, `.prettierrc.json`, `eslint.config.mjs`, `package.json`, `package-lock.json`）、`src/` 修正・フォーマット分、およびログ・引き継ぎサマリ更新分をコミットし `origin/main` へプッシュすることにより、`Q-20261130-01` をクローズする（根拠: `FACT-20261130-05`）。
+- **[OPEN]**
+  - **Q-002（継続）**: 利用者ローカル環境での `clasp push`、スクリプトプロパティ設定、`checkConfig` 実行、およびテストファイルを用いた GAS 実機検証をいつ実施するか。
+    - ステータス: Open（GAS 実機環境・スクリプトプロパティ・テストファイルが未設定のため実機未検証）
+    - 次アクション: `clasp` 利用可能環境で `README.md` の Step 1〜Step 5 に従ってデプロイ・疎通確認を実施する。

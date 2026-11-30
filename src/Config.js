@@ -80,10 +80,7 @@ const ConfigService = {
 
   /** @return {string} */
   getGeminiModel() {
-    return this.getOptionalProperty(
-      CONFIG.PROPERTY_KEYS.GEMINI_MODEL,
-      CONFIG.DEFAULT_GEMINI_MODEL
-    );
+    return this.getOptionalProperty(CONFIG.PROPERTY_KEYS.GEMINI_MODEL, CONFIG.DEFAULT_GEMINI_MODEL);
   },
 
   /** @return {string} */
