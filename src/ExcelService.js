@@ -48,7 +48,14 @@ const ExcelService = {
       }
 
       const spreadsheet = SpreadsheetApp.openById(tempSpreadsheetId);
-      const sheet = spreadsheet.getSheets()[0];
+      let sheet = spreadsheet.getSheetByName(CONFIG.EXCEL_SHEET_NAME);
+
+      if (!sheet) {
+        sheet = spreadsheet.insertSheet(CONFIG.EXCEL_SHEET_NAME);
+        console.log(
+          `[Excel] シート "${CONFIG.EXCEL_SHEET_NAME}" が見つからなかったため新規作成しました。`
+        );
+      }
 
       if (sheet.getLastRow() === 0) {
         this.writeHeaderRow_(sheet);

@@ -86,6 +86,7 @@ const DriveService = {
 
   /**
    * フォルダ内から指定名（および任意のMIMEタイプ）のファイルを検索する。
+   * 同名ファイルが複数存在する場合は警告ログを出力し、最終更新日時が最新のファイルを返す。
    * @param {string} folderId
    * @param {string} fileName
    * @param {string=} expectedMimeType
@@ -94,6 +95,7 @@ const DriveService = {
   findFileByNameInFolder(folderId, fileName, expectedMimeType) {
     const folder = DriveApp.getFolderById(folderId);
     const files = folder.getFilesByName(fileName);
+    const matchedFiles = [];
 
     while (files.hasNext()) {
       const file = files.next();
@@ -101,11 +103,22 @@ const DriveService = {
         continue;
       }
       if (!expectedMimeType || file.getMimeType() === expectedMimeType) {
-        return file;
+        matchedFiles.push(file);
       }
     }
 
-    return null;
+    if (matchedFiles.length === 0) {
+      return null;
+    }
+
+    if (matchedFiles.length > 1) {
+      matchedFiles.sort((a, b) => b.getLastUpdated().getTime() - a.getLastUpdated().getTime());
+      console.warn(
+        `[Drive] フォルダ内に "${fileName}" が ${matchedFiles.length} 件存在するため、最終更新日時が最新のファイル (ID: ${matchedFiles[0].getId()}) を採用します。`
+      );
+    }
+
+    return matchedFiles[0];
   },
 
   /**
