@@ -254,3 +254,27 @@
   - **Q-002（継続）**: 利用者ローカル環境での `clasp push`、スクリプトプロパティ設定、`checkConfig` 実行、およびテストファイルを用いた GAS 実機検証をいつ実施するか。
     - ステータス: Open（GAS 実機環境・スクリプトプロパティ・テストファイルが未設定のため実機未検証）
     - 次アクション: `clasp` 利用可能環境で `README.md` の Step 1〜Step 5 に従ってデプロイ・疎通確認を実施する。
+
+---
+
+## [Session: 2026-11-30 20:35 JST (Antigravity)] Issue #1 対応: レシート記帳後のリネーム冪等化と追記前時間ガード追加
+
+- **担当AI**: Antigravity (Gemini系モデル / 正確なビルド・バージョン番号は実行環境から取得できないため記載不可)
+- **議論テーマ**: Issue #1〜#6 に対するブランチ／PR分割方針の確定、および Issue #1（Excel追記後のリネーム失敗・時間切れによる重複記帳バグ）の修正実装・テスト
+- **前提確認**:
+  - `AGENTS.md` 全文および `doc/handover.md`（同期元: `2026-11-30 20:06 JST` セッション）を確認した。
+  - `doc/devlog-0001.md` の直近セッション（240〜256行目）を確認した（過去の旧形式セクションおよび中間経緯は `AGENTS.md` と `doc/handover.md` に集約済みのため再参照していない）。
+  - `gh issue list` でオープン Issue `#1`〜`#6` の全文、`src/Config.js`、`src/DriveService.js`、`src/BatchProcessor.js` を確認した（GAS 実機環境は未参照）。
+- **関連コミット / 変更ファイル**: ブランチ `fix/issue-1-receipt-idempotency`（基準 `main` `59b2d49` 上に `src/Config.js`, `src/DriveService.js`, `src/BatchProcessor.js`, `doc/devlog-0001.md`, `doc/handover.md` を変更・コミット予定）
+
+### 証拠・決定・未確定事項
+- **[FACT-20261130-06]** GitHub 上でオープン Issue 6件（`#1`〜`#6`）が起票されており、ユーザーより Issue ごと（密接 Issue は統合可）にブランチ／PR を分けて対応する方針が示された（根拠: `gh issue list` 出力および本セッションのユーザー明示指示）。
+- **[FACT-20261130-07]** ブランチ `fix/issue-1-receipt-idempotency` 上で `src/Config.js`（`MAX_COMMIT_EXECUTION_MS: 315000`、`PENDING_RECEIPT_RENAMES` 読み書きヘルパー）、`src/DriveService.js`（`getFileById`）、`src/BatchProcessor.js`（冒頭回収 `recoverPendingReceiptRenames_`、未回収ファイルIDの通常処理除外、Excel 追記直前の実行時間チェック、追記直後の退避保存と `finally` クリーンアップ）を実装し、`npm run format:check`、`npm run lint`、および 6 シナリオの Node.js ユニットテスト（`ALL 6 ISSUE-1 SCENARIOS PASSED`）がすべて通過した（根拠: 修正ソースおよび実行コマンド結果）。
+- **[DECISION]** 追記専用ログ `doc/devlog-0001.md` のマージ競合を防ぐため PR は 1 本ずつ順次進める運用とし、Issue #1〜#6 の対応順・統合単位を ① `#1`（`fix/issue-1-receipt-idempotency`）、② `#2+#6`、③ `#4`、④ `#3`（`#5` は将来スケール課題としてバックログ維持）とする（根拠: `FACT-20261130-06`, `AGENTS.md` セクション 3.1）。
+- **[OPEN]**
+  - **Q-20261130-02**: ブランチ `fix/issue-1-receipt-idempotency` の `origin` へのプッシュ・PR 作成・`main` マージ完了後、次の PR（Issue `#2` + `#6`）へ進むタイミング。
+    - ステータス: Open（ユーザー側でのプッシュ／PR 作成・マージ待ち）
+    - 次アクション: ユーザーが `git push -u origin fix/issue-1-receipt-idempotency` および PR 作成・マージを実施したのち、最新 `main` を pull して次ブランチを切る。
+  - **Q-002（継続）**: 利用者ローカル環境での `clasp push`、スクリプトプロパティ設定、`checkConfig` 実行、およびテストファイルを用いた GAS 実機検証をいつ実施するか。
+    - ステータス: Open（GAS 実機環境・スクリプトプロパティ・テストファイルが未設定のため実機未検証）
+    - 次アクション: `clasp` 利用可能環境で `README.md` の Step 1〜Step 5 に従ってデプロイ・疎通確認を実施する。

@@ -54,19 +54,27 @@ const BatchProcessor = {
     const apiKey = ConfigService.getGeminiApiKey();
     const model = ConfigService.getGeminiModel();
 
+    // 前回バッチで Excel 追記済み・リネーム未完了だったファイルを冒頭で回収する
+    const remainingPendingRenames = this.recoverPendingReceiptRenames_();
+
     const state = DriveService.collectFolderState(folderId, CONFIG.MAX_FILES_PER_RUN);
+    const pendingFiles = state.pendingFiles.filter(
+      (file) => !Object.prototype.hasOwnProperty.call(remainingPendingRenames, file.getId())
+    );
+    const skippedPendingCount = state.pendingFiles.length - pendingFiles.length;
+
     console.log(
-      `[ReceiptBatch] 開始 - 対象フォルダ: ${state.folder.getName()}, 未処理: ${state.totalPendingCount}件 (今回処理: ${state.pendingFiles.length}件, 15MB超スキップ: ${state.skippedLargeCount}件)`
+      `[ReceiptBatch] 開始 - 対象フォルダ: ${state.folder.getName()}, 未処理: ${state.totalPendingCount}件 (今回処理: ${pendingFiles.length}件, リネーム回収待ち除外: ${skippedPendingCount}件, 15MB超スキップ: ${state.skippedLargeCount}件)`
     );
 
-    if (state.pendingFiles.length === 0) {
+    if (pendingFiles.length === 0) {
       console.log('[ReceiptBatch] 未処理のレシートファイルはありません。');
       return;
     }
 
     const succeededItems = [];
 
-    const summary = this.iteratePendingFiles_(state.pendingFiles, startTime, (file) => {
+    const summary = this.iteratePendingFiles_(pendingFiles, startTime, (file) => {
       const oldName = file.getName();
       const mimeType = file.getMimeType();
       const analysis = GeminiService.analyzeReceipt(file.getBlob(), apiKey, model);
@@ -102,26 +110,104 @@ const BatchProcessor = {
     });
 
     if (succeededItems.length > 0) {
-      // 記帳漏れを防ぐため、先に Excel 更新を完了させてからファイルをリネームする
+      if (Date.now() - startTime >= CONFIG.MAX_COMMIT_EXECUTION_MS) {
+        console.warn(
+          `[ReceiptBatch] GAS実行時間上限に近づいたため、Excel追記およびリネーム (${succeededItems.length}件) を行わずに安全終了します。次回バッチで再処理されます。`
+        );
+        return;
+      }
+
+      // 記帳漏れを防ぐため、先に Excel 更新を完了させてからリネーム予定を退避し、順次リネームする
       const rows = succeededItems.map((item) => item.row);
       ExcelService.appendReceiptRows(folderId, excelFileName, rows);
 
+      const pendingRenames = Object.assign({}, remainingPendingRenames);
       succeededItems.forEach((item) => {
-        try {
-          DriveService.renameFile(item.file, item.newFileName);
-          console.log(`[ReceiptBatch] リネーム完了: "${item.oldName}" -> "${item.newFileName}"`);
-        } catch (renameError) {
-          console.error(
-            `[ReceiptBatch] リネーム失敗 "${item.oldName}" -> "${item.newFileName}": ${renameError.message}`
-          );
-        }
+        pendingRenames[item.file.getId()] = item.newFileName;
       });
+      ConfigService.savePendingReceiptRenames(pendingRenames);
+
+      try {
+        succeededItems.forEach((item) => {
+          try {
+            DriveService.renameFile(item.file, item.newFileName);
+            delete pendingRenames[item.file.getId()];
+            console.log(`[ReceiptBatch] リネーム完了: "${item.oldName}" -> "${item.newFileName}"`);
+          } catch (renameError) {
+            console.error(
+              `[ReceiptBatch] リネーム失敗 "${item.oldName}" -> "${item.newFileName}": ${renameError.message}`
+            );
+          }
+        });
+      } finally {
+        ConfigService.savePendingReceiptRenames(pendingRenames);
+      }
     }
 
-    const remaining = Math.max(0, state.totalPendingCount - summary.processedCount);
+    const remaining = Math.max(
+      0,
+      state.totalPendingCount - summary.processedCount - skippedPendingCount
+    );
     console.log(
       `[ReceiptBatch] 終了 - 成功: ${summary.succeededCount}件, 失敗: ${summary.errorCount}件, 残り未処理: ${remaining}件`
     );
+  },
+
+  /**
+   * 前回バッチで Excel 追記済み・リネーム未完了のまま残ったファイルの回収リネームを行う。
+   * @return {Object<string, string>} なお回収に失敗して残存したマップ（{ [fileId]: newFileName }）
+   * @private
+   */
+  recoverPendingReceiptRenames_() {
+    const pendingMap = ConfigService.getPendingReceiptRenames();
+    const fileIds = Object.keys(pendingMap);
+    if (fileIds.length === 0) {
+      return {};
+    }
+
+    console.log(`[ReceiptBatch] 前回未完了リネームの回収を開始します (${fileIds.length}件)。`);
+    const remainingMap = {};
+
+    fileIds.forEach((fileId) => {
+      const targetName = pendingMap[fileId];
+      let file;
+      try {
+        file = DriveService.getFileById(fileId);
+      } catch (err) {
+        console.warn(
+          `[ReceiptBatch] 回収対象ファイル (ID: ${fileId}) を取得できないため退避リストから除外します: ${err.message}`
+        );
+        return;
+      }
+
+      if (!file || file.isTrashed()) {
+        console.warn(
+          `[ReceiptBatch] 回収対象ファイル (ID: ${fileId}) はゴミ箱または存在しないため退避リストから除外します。`
+        );
+        return;
+      }
+
+      const currentName = file.getName();
+      if (Formatter.isAlreadyRenamed(currentName)) {
+        console.log(
+          `[ReceiptBatch] 回収対象ファイル "${currentName}" (ID: ${fileId}) はすでにリネーム済みのため退避リストから除外します。`
+        );
+        return;
+      }
+
+      try {
+        DriveService.renameFile(file, targetName);
+        console.log(`[ReceiptBatch] 未完了リネーム回収完了: "${currentName}" -> "${targetName}"`);
+      } catch (renameError) {
+        console.error(
+          `[ReceiptBatch] 未完了リネーム回収失敗 "${currentName}" -> "${targetName}" (ID: ${fileId}): ${renameError.message}`
+        );
+        remainingMap[fileId] = targetName;
+      }
+    });
+
+    ConfigService.savePendingReceiptRenames(remainingMap);
+    return remainingMap;
   },
 
   /**
