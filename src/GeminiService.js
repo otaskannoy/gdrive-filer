@@ -136,7 +136,7 @@ const GeminiService = {
 
   /**
    * Gemini API の generateContent エンドポイントを呼び出し、構造化JSONを返す。
-   * 429 / 500 / 503 発生時は指数バックオフで最大2回リトライする。
+   * 429 / 500 / 503 および通信例外発生時は指数バックオフで最大2回リトライする。
    * @param {GoogleAppsScript.Base.Blob} blob
    * @param {string} prompt
    * @param {Object} responseSchema
@@ -184,7 +184,22 @@ const GeminiService = {
     let responseText = '';
 
     for (let attempt = 0; attempt <= retryDelaysMs.length; attempt += 1) {
-      const response = UrlFetchApp.fetch(endpoint, options);
+      let response;
+      try {
+        response = UrlFetchApp.fetch(endpoint, options);
+      } catch (fetchError) {
+        const errMsg = fetchError && fetchError.message ? fetchError.message : String(fetchError);
+        if (attempt < retryDelaysMs.length) {
+          const waitMs = retryDelaysMs[attempt];
+          console.warn(
+            `[Gemini] 通信例外 (${errMsg}) のため ${waitMs}ms 待機してリトライします (attempt ${attempt + 1}/${retryDelaysMs.length})`
+          );
+          Utilities.sleep(waitMs);
+          continue;
+        }
+        throw new Error(`Gemini API 通信エラー: ${errMsg}`, { cause: fetchError });
+      }
+
       const statusCode = response.getResponseCode();
       responseText = response.getContentText();
 
