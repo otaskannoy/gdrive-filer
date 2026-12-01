@@ -326,3 +326,27 @@
   - **Q-002（継続）**: 利用者ローカル環境での `clasp push`、スクリプトプロパティ設定、`checkConfig` 実行、およびテストファイルを用いた GAS 実機検証をいつ実施するか。
     - ステータス: Open（GAS 実機環境・スクリプトプロパティ・テストファイルが未設定のため実機未検証）
     - 次アクション: `clasp` 利用可能環境で `README.md` の Step 1〜Step 5 に従ってデプロイ・疎通確認を実施する。
+
+---
+
+## [Session: 2026-11-30 21:46 JST (Antigravity)] PR #9 マージおよび Issue #3 対応（7日間世代バックアップ・運用ルール明文化）
+
+- **担当AI**: Antigravity (Gemini系モデル / 正確なビルド・バージョン番号は実行環境から取得できないため記載不可)
+- **議論テーマ**: PR #9（Issue #4 対応）の `main` マージ完了、および Issue #3（`.xlsx` 上書き時の書式喪失・同時編集上書きリスク）に対する運用ルール明文化と 7 日間保持世代バックアップ機能の実装・検証
+- **前提確認**:
+  - `AGENTS.md` 全文および `doc/handover.md`（同期元: `2026-11-30 21:30 JST` セッション）を確認した。
+  - `doc/devlog-0001.md` の直近セッション（308〜328行目）を確認した（過去の旧形式セクションおよび中間経緯は `AGENTS.md` と `doc/handover.md` に集約済みのため再参照していない）。
+  - `src/Config.js`, `src/DriveService.js`, `src/ExcelService.js`, `src/Main.js`, `README.md` を確認した（GAS 実機環境は未参照）。
+- **関連コミット / 変更ファイル**: マージ後 `main` `d90f9e6` 上にブランチ `feat/issue-3-excel-backup-and-docs` を作成（対象: `AGENTS.md`, `README.md`, `src/Config.js`, `src/DriveService.js`, `src/ExcelService.js`, `src/Main.js`, `doc/devlog-0001.md`, `doc/handover.md`）
+
+### 証拠・決定・未確定事項
+- **[RESOLVED: Q-20261130-04]** PR #9 に対するレビュー（指摘なし）を確認したうえで、`gh pr merge 9 --merge --delete-branch` を実行し、`main`（`d90f9e6`）へマージおよび `fix/issue-4-gemini-network-retry` ブランチを削除したため、`Q-20261130-04` をクローズする（根拠: `gh pr view 9`, `gh pr merge 9` 出力）。
+- **[FACT-20261130-12]** ユーザーより Issue #3 は運用ルール明文化＋7日間保持の世代バックアップ実装で進める指示があり、ブランチ `feat/issue-3-excel-backup-and-docs` 上で `src/Config.js`（`BACKUP_SUBFOLDER_NAME: 'backup'`, `BACKUP_RETENTION_DAYS: 7`, `BACKUP_FOLDER_ID`）、`src/DriveService.js`（`getOrCreateSubfolder`, `listFilesInFolder`, `trashFile`）、`src/ExcelService.js`（上書き直前の元 `.xlsx` バイナリ世代コピーおよび 7 日間超過の管理対象バックアップ自動ゴミ箱移動）、`src/Main.js`（`checkConfig` 表示追加）、`README.md`、`AGENTS.md` を更新した（根拠: 本セッションのユーザー明示指示および各変更ファイル）。
+- **[FACT-20261130-13]** `npm run format:check`、`npm run lint`（0 errors, 0 warnings）、および Issue #3 に関する 6 シナリオの Node.js ユニットテスト（`ALL 6 ISSUE-3 SCENARIOS PASSED`）がすべて通過した（根拠: 各コマンド実行結果）。
+- **[OPEN]**
+  - **Q-20261130-05**: Issue #3 PR のレビュー・マージ完了のタイミング。
+    - ステータス: Open（PR 作成後のレビュー・マージ待ち）
+    - 次アクション: PR 作成後、レビュー確認およびマージを行う。
+  - **Q-002（継続）**: 利用者ローカル環境での `clasp push`、スクリプトプロパティ設定、`checkConfig` 実行、およびテストファイルを用いた GAS 実機検証をいつ実施するか。
+    - ステータス: Open（GAS 実機環境・スクリプトプロパティ・テストファイルが未設定のため実機未検証）
+    - 次アクション: `clasp` 利用可能環境で `README.md` の Step 1〜Step 5 に従ってデプロイ・疎通確認を実施する。

@@ -81,6 +81,18 @@ function checkConfig() {
   console.log(
     `- EXCEL_FILE_NAME: "${excelFileName}" (${existingExcel ? '既存ファイルあり' : '未作成・初回実行時に新規作成'})`
   );
+
+  const backupFolderId = ConfigService.getBackupFolderId();
+  if (backupFolderId) {
+    const backupFolderName = DriveService.verifyFolderAccess(backupFolderId);
+    console.log(
+      `- BACKUP_FOLDER_ID: "${backupFolderName}" (${backupFolderId}) / 保持期間: ${CONFIG.BACKUP_RETENTION_DAYS}日間`
+    );
+  } else {
+    console.log(
+      `- BACKUP_FOLDER_ID: 未設定（レシートフォルダ配下の "${CONFIG.BACKUP_SUBFOLDER_NAME}" サブフォルダを使用、保持期間: ${CONFIG.BACKUP_RETENTION_DAYS}日間）`
+    );
+  }
 }
 
 /**

@@ -35,6 +35,10 @@ const CONFIG = {
 
   TIMEZONE: 'Asia/Tokyo',
 
+  // Excel 上書き前の世代バックアップ仕様
+  BACKUP_SUBFOLDER_NAME: 'backup',
+  BACKUP_RETENTION_DAYS: 7,
+
   // PropertiesService キー名
   PROPERTY_KEYS: {
     GEMINI_API_KEY: 'GEMINI_API_KEY',
@@ -42,6 +46,7 @@ const CONFIG = {
     DOCUMENT_FOLDER_ID: 'DOCUMENT_FOLDER_ID',
     EXCEL_FILE_NAME: 'EXCEL_FILE_NAME',
     GEMINI_MODEL: 'GEMINI_MODEL',
+    BACKUP_FOLDER_ID: 'BACKUP_FOLDER_ID',
     PENDING_RECEIPT_RENAMES: 'PENDING_RECEIPT_RENAMES',
   },
 };
@@ -101,6 +106,14 @@ const ConfigService = {
       CONFIG.PROPERTY_KEYS.EXCEL_FILE_NAME,
       CONFIG.DEFAULT_EXCEL_FILE_NAME
     );
+  },
+
+  /**
+   * 任意のバックアップ先フォルダIDを取得する。未設定時は空文字を返す。
+   * @return {string}
+   */
+  getBackupFolderId() {
+    return this.getOptionalProperty(CONFIG.PROPERTY_KEYS.BACKUP_FOLDER_ID, '');
   },
 
   /**

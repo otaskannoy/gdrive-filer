@@ -129,4 +129,52 @@ const DriveService = {
   verifyFolderAccess(folderId) {
     return DriveApp.getFolderById(folderId).getName();
   },
+
+  /**
+   * 指定フォルダ配下から同名サブフォルダを取得し、存在しない場合は新規作成する。
+   * @param {string} parentFolderId
+   * @param {string} subfolderName
+   * @return {GoogleAppsScript.Drive.Folder}
+   */
+  getOrCreateSubfolder(parentFolderId, subfolderName) {
+    const parent = DriveApp.getFolderById(parentFolderId);
+    const folders = parent.getFoldersByName(subfolderName);
+
+    while (folders.hasNext()) {
+      const folder = folders.next();
+      if (!folder.isTrashed()) {
+        return folder;
+      }
+    }
+
+    return parent.createFolder(subfolderName);
+  },
+
+  /**
+   * 指定フォルダ内のゴミ箱以外の全ファイルを配列で取得する。
+   * @param {string} folderId
+   * @return {GoogleAppsScript.Drive.File[]}
+   */
+  listFilesInFolder(folderId) {
+    const folder = DriveApp.getFolderById(folderId);
+    const files = folder.getFiles();
+    const result = [];
+
+    while (files.hasNext()) {
+      const file = files.next();
+      if (!file.isTrashed()) {
+        result.push(file);
+      }
+    }
+
+    return result;
+  },
+
+  /**
+   * ファイルをゴミ箱へ移動する。
+   * @param {GoogleAppsScript.Drive.File} file
+   */
+  trashFile(file) {
+    file.setTrashed(true);
+  },
 };

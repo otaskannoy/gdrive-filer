@@ -70,6 +70,7 @@ const ExcelService = {
       const xlsxBlob = this.exportSpreadsheetAsXlsx_(tempSpreadsheetId, excelFileName);
 
       if (existingFile) {
+        this.backupExistingExcel_(folderId, existingFile, excelFileName);
         Drive.Files.update({}, existingFile.getId(), xlsxBlob, {
           supportsAllDrives: true,
         });
@@ -143,5 +144,120 @@ const ExcelService = {
     }
 
     return response.getBlob().setContentType(CONFIG.EXCEL_MIME_TYPE).setName(excelFileName);
+  },
+
+  /**
+   * 既存 .xlsx 上書き前に元ファイルをそのままバックアップコピーし、期限切れバックアップを整理する。
+   * @param {string} receiptFolderId
+   * @param {GoogleAppsScript.Drive.File} existingFile
+   * @param {string} excelFileName
+   * @private
+   */
+  backupExistingExcel_(receiptFolderId, existingFile, excelFileName) {
+    const backupFolderId = this.resolveBackupFolderId_(receiptFolderId);
+    const backupFileName = this.buildBackupFileName_(excelFileName, new Date());
+
+    const copied = Drive.Files.copy(
+      {
+        name: backupFileName,
+        parents: [backupFolderId],
+      },
+      existingFile.getId(),
+      { supportsAllDrives: true }
+    );
+    console.log(
+      `[ExcelBackup] 上書き前バックアップを作成しました: "${backupFileName}" (ID: ${copied.id})`
+    );
+
+    try {
+      this.pruneExpiredBackups_(backupFolderId, excelFileName);
+    } catch (pruneError) {
+      console.warn(
+        `[ExcelBackup] 期限切れバックアップの整理中にエラーが発生しましたが、本処理を継続します: ${pruneError.message}`
+      );
+    }
+  },
+
+  /**
+   * 保持期間（7日間）を超過した管理対象バックアップファイルをゴミ箱へ移動する。
+   * @param {string} backupFolderId
+   * @param {string} excelFileName
+   * @private
+   */
+  pruneExpiredBackups_(backupFolderId, excelFileName) {
+    const retentionMs = CONFIG.BACKUP_RETENTION_DAYS * 24 * 60 * 60 * 1000;
+    const cutoffMs = Date.now() - retentionMs;
+    const files = DriveService.listFilesInFolder(backupFolderId);
+    let trashedCount = 0;
+
+    files.forEach((file) => {
+      if (file.getMimeType() !== CONFIG.EXCEL_MIME_TYPE) {
+        return;
+      }
+      if (!this.isManagedBackupFile_(file.getName(), excelFileName)) {
+        return;
+      }
+      if (file.getDateCreated().getTime() < cutoffMs) {
+        DriveService.trashFile(file);
+        trashedCount += 1;
+      }
+    });
+
+    if (trashedCount > 0) {
+      console.log(
+        `[ExcelBackup] 保持期間 (${CONFIG.BACKUP_RETENTION_DAYS}日間) 超過のバックアップを ${trashedCount} 件ゴミ箱へ移動しました。`
+      );
+    }
+  },
+
+  /**
+   * バックアップ保存先フォルダIDを解決する（BACKUP_FOLDER_ID 優先、未設定時は backup サブフォルダ）。
+   * @param {string} receiptFolderId
+   * @return {string}
+   * @private
+   */
+  resolveBackupFolderId_(receiptFolderId) {
+    const configuredId = ConfigService.getBackupFolderId();
+    if (configuredId) {
+      return configuredId;
+    }
+    return DriveService.getOrCreateSubfolder(receiptFolderId, CONFIG.BACKUP_SUBFOLDER_NAME).getId();
+  },
+
+  /**
+   * 拡張子 .xlsx を除いたベース名を取得する。
+   * @param {string} excelFileName
+   * @return {string}
+   * @private
+   */
+  getBackupBaseName_(excelFileName) {
+    return String(excelFileName || '').replace(/\.xlsx$/i, '');
+  },
+
+  /**
+   * タイムスタンプ付きバックアップファイル名を生成する。
+   * @param {string} excelFileName
+   * @param {Date} date
+   * @return {string}
+   * @private
+   */
+  buildBackupFileName_(excelFileName, date) {
+    const baseName = this.getBackupBaseName_(excelFileName);
+    const timestamp = Utilities.formatDate(date, CONFIG.TIMEZONE, 'yyyyMMdd_HHmmss');
+    return `${baseName}_backup_${timestamp}.xlsx`;
+  },
+
+  /**
+   * 本システムが作成した世代バックアップファイル名に一致するか判定する。
+   * @param {string} fileName
+   * @param {string} excelFileName
+   * @return {boolean}
+   * @private
+   */
+  isManagedBackupFile_(fileName, excelFileName) {
+    const baseName = this.getBackupBaseName_(excelFileName);
+    const escapedBase = baseName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const pattern = new RegExp(`^${escapedBase}_backup_\\d{8}_\\d{6}\\.xlsx$`, 'i');
+    return pattern.test(String(fileName || ''));
   },
 };
