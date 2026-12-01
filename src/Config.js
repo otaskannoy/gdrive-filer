@@ -3,7 +3,7 @@
  */
 
 const CONFIG = {
-  DEFAULT_GEMINI_MODEL: 'gemini-2.5-flash',
+  DEFAULT_GEMINI_MODEL: 'gemini-3.8-flash',
   DEFAULT_EXCEL_FILE_NAME: '家計簿_レシート記録.xlsx',
 
   // GAS実行制限・Gemini APIレート制限対策

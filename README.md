@@ -133,7 +133,7 @@ GASエディタ左メニュー「プロジェクトの設定（歯車アイコ�
 | `RECEIPT_FOLDER_ID` | **必須** | レシート用GoogleドライブフォルダのID |
 | `DOCUMENT_FOLDER_ID` | **必須** | 書類用GoogleドライブフォルダのID |
 | `EXCEL_FILE_NAME` | 任意 | レシート記帳先の `.xlsx` ファイル名（デフォルト: `家計簿_レシート記録.xlsx`） |
-| `GEMINI_MODEL` | 任意 | 使用するGeminiモデル名（デフォルト: `gemini-2.5-flash`） |
+| `GEMINI_MODEL` | 任意 | 使用するGeminiモデル名（デフォルト: `gemini-3.8-flash`） |
 | `BACKUP_FOLDER_ID` | 任意 | 上書き前 `.xlsx` の世代バックアップ保存先フォルダID（未設定時はレシートフォルダ配下の `backup` サブフォルダを使用） |
 
 ### Step 4: 初回権限承認と動作確認
@@ -162,7 +162,7 @@ GASエディタ左メニュー「プロジェクトの設定（歯車アイコ�
 ## カスタマイズポイント
 
 - **家計 / 事業用の仕分け基準**: [src/GeminiService.js](src/GeminiService.js) の `RECEIPT_PROMPT` 内の判定例を、ご自身の業種やライフスタイルに合わせて編集してください。
-- **使用モデルの変更**: スクリプトプロパティ `GEMINI_MODEL` を追加することで、コード変更なしにモデル（例: `gemini-2.5-flash-lite` 等）を切り替えられます。
+- **使用モデルの変更**: スクリプトプロパティ `GEMINI_MODEL` を追加することで、コード変更なしにモデル（例: `gemini-3.8-flash-lite` 等）を切り替えられます。
 - **1回の処理上限・待機時間**: [src/Config.js](src/Config.js) の `MAX_FILES_PER_RUN`（初期値 `20`）や `API_WAIT_MS`（初期値 `4000`）を調整できます。
 
 ---

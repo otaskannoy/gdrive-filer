@@ -393,3 +393,61 @@
   - **Q-002（継続）**: 利用者ローカル環境での `clasp push`、スクリプトプロパティ設定、`checkConfig` 実行、およびテストファイルを用いた GAS 実機検証をいつ実施するか。
     - ステータス: Open（GAS 実機環境・スクリプトプロパティ・テストファイルが未設定のため実機未検証）
     - 次アクション: `clasp` 利用可能環境で `README.md` の Step 1〜Step 5 に従ってデプロイ・疎通確認を実施する。
+
+---
+
+## [Session: 2026-12-01 21:41 JST (Antigravity)] 実機疎通テストで判明した Gemini モデル廃止対応（gemini-3.8-flash へ更新）
+
+- **担当AI**: Antigravity (Gemini系モデル / 正確なビルド・バージョン番号は実行環境から取得できないため記載不可)
+- **議論テーマ**: `clasp` による GAS 初回デプロイ後の実機テストで発生した `gemini-2.5-flash` 廃止エラー（HTTP 404）への対応と、`gemini-3.8-flash` へのデフォルトモデル更新・再デプロイ
+- **前提確認**:
+  - `AGENTS.md` 全文および `doc/handover.md`（同期元: `2026-12-01 20:07 JST` セッション）を確認した。
+  - `doc/devlog-0001.md` の直近セッション（379〜395行目）を確認した（過去の旧形式セクションおよび中間経緯は `AGENTS.md` と `doc/handover.md` に集約済みのため再参照していない）。
+  - `src/Config.js`, `README.md` およびユーザーから共有された GAS 実機実行ログ（`checkConfig` 成功ログと `runReceiptBatch` の API エラー応答）を確認した。
+- **関連コミット / 変更ファイル**: 未コミット（基準 `main` `1bb9b40` 上に `AGENTS.md`, `README.md`, `src/Config.js`, `doc/devlog-0001.md`, `doc/handover.md` を更新。GAS へは `clasp push --force` で反映済み）
+
+### 証拠・決定・未確定事項
+- **[FACT-20261201-03]** `clasp create` / `clasp push` 完了後の GAS 実機テストにて、`checkConfig` は `[CheckConfig] 設定検証OK` で成功した一方、`runReceiptBatch` 実行時に `models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash`（HTTP 404 `NOT_FOUND`）が返却された（根拠: GAS 実行ログ出力）。これにより、新形式の API キー認証自体は通過していること、および `gemini-2.5-flash` が新規ユーザー向けに利用不可となっていることが確認された。
+- **[FACT-20261201-04]** `src/Config.js` の `DEFAULT_GEMINI_MODEL`（および `README.md`・`AGENTS.md` のデフォルト記載）を `gemini-3.8-flash` へ更新し、`npm run format:check`・`npm run lint` 通過後に `clasp push --force` で 8 ファイルを GAS 実機へ反映した（根拠: 更新後ファイルおよび各コマンド実行結果）。
+- **[DECISION]** 本システムのデフォルト Gemini モデルを `gemini-3.8-flash` とする（根拠: `FACT-20261201-03`, `FACT-20261201-04`）。
+- **[OPEN]**
+  - **Q-002（継続）**: `gemini-3.8-flash` 反映後の `runReceiptBatch` / `runDocumentBatch` の実機疎通確認および本変更の Git コミット・プッシュをいつ実施するか。
+    - ステータス: Open（GAS での再テスト実行待ち）
+    - 次アクション: GAS エディタで `runReceiptBatch` / `runDocumentBatch` の成功を確認後、`setupTriggers` を登録し、`Q-002` のクローズと本変更のコミット・プッシュを行う。
+
+---
+
+## [Session: 2026-12-01 22:05 JST (Antigravity)] GAS実機疎通テスト成功・Q-002クローズ
+
+- **担当AI**: Antigravity (Gemini系モデル / 正確なビルド・バージョン番号は実行環境から取得できないため記載不可)
+- **議論テーマ**: `gemini-3.8-flash` 反映後の GAS 実機疎通テスト成功の記録および `Q-002` クローズ
+- **前提確認**:
+  - `AGENTS.md` 全文および `doc/handover.md`（同期元: `2026-12-01 21:41 JST` セッション）を確認した。
+  - `doc/devlog-0001.md` の直近セッション（398〜416行目）を確認した（過去の旧形式セクションおよび中間経緯は `AGENTS.md` と `doc/handover.md` に集約済みのため再参照していない）。
+  - ユーザーから共有された Excel 出力サンプルおよびテスト成功報告を確認した（機密・個人情報保護のため具体的な店舗名・金額・日付はログへ転記しない）。
+- **関連コミット / 変更ファイル**: 未コミット（基準 `main` `1bb9b40` 上に `AGENTS.md`, `README.md`, `src/Config.js`, `doc/devlog-0001.md`, `doc/handover.md` を更新済み）
+
+### 証拠・決定・未確定事項
+- **[FACT-20261201-05]** `gemini-3.8-flash` を反映した GAS 環境での実機テストにおいて、VLM による画像直接解析・日本語長音記号保持を含むリネーム・`.xlsx` への 8 列記帳が正常に動作し、問題なく成功した旨の完了報告をユーザーから受領した（根拠: 本セッションでユーザーが共有した記帳結果およびテスト成功報告）。
+- **[RESOLVED: Q-002]** `clasp` によるデプロイ、スクリプトプロパティ設定、`checkConfig` 検証、および実機テストがいずれも成功したため、`Q-002` をクローズする（根拠: `FACT-20261201-03`, `FACT-20261201-04`, `FACT-20261201-05`）。
+- **[OPEN]**
+  - **Q-20261201-02**: `gemini-3.8-flash` 変更分およびテスト成功記録を含む未コミット変更（`AGENTS.md`, `README.md`, `src/Config.js`, `doc/devlog-0001.md`, `doc/handover.md`）を `main` へコミット・`origin/main` へプッシュするか。
+    - ステータス: Open（ユーザー指示待ち）
+    - 次アクション: ユーザーの指示があり次第 `git add` / `git commit` / `git push` を実施する。
+
+---
+
+## [Session: 2026-12-01 22:07 JST (Antigravity)] gemini-3.8-flash変更と実機テスト記録のコミット・プッシュ（Q-20261201-02クローズ）
+
+- **担当AI**: Antigravity (Gemini系モデル / 正確なビルド・バージョン番号は実行環境から取得できないため記載不可)
+- **議論テーマ**: `gemini-3.8-flash` への変更および GAS 実機テスト完了記録の `main` コミット・`origin/main` プッシュと `Q-20261201-02` のクローズ
+- **前提確認**:
+  - `AGENTS.md` 全文および `doc/handover.md`（同期元: `2026-12-01 22:05 JST` セッション）を確認した。
+  - `doc/devlog-0001.md` の直近セッション（`2026-12-01 22:05 JST`）を確認した。それ以前の既記録セクションについては `AGENTS.md` と `doc/handover.md` に集約済みのため再読していない。
+- **関連コミット**: `1bb9b40` の次コミットとして `main` へ作成し `origin/main` へプッシュ（コミット作成前時点の追記）
+- **変更ファイル**: `AGENTS.md`, `README.md`, `src/Config.js`, `doc/devlog-0001.md`, `doc/handover.md`
+
+### 実施内容・決定事項
+
+- **[FACT-20261201-06]** ユーザーより `PUSH` の指示を受領した（根拠: ユーザー指示）。
+- **[RESOLVED: Q-20261201-02]** 未コミットの 5 ファイル（`AGENTS.md`, `README.md`, `src/Config.js`, `doc/devlog-0001.md`, `doc/handover.md`）について、検証スクリプト（`npm run format:check`, `npm run lint`, `python3 -B scripts/check_devlog.py`）の通過を確認のうえ `main` へコミットし、`origin/main` へプッシュすることで `Q-20261201-02` をクローズする（根拠: `[FACT-20261201-06]`, `[FACT-20261201-05]`）。現在アクティブな未解決課題は残っていない。

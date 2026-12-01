@@ -85,7 +85,7 @@
 ### 4.1 設定管理・セキュリティ
 - APIキーやフォルダIDはソースコードに直書きせず、`PropertiesService.getScriptProperties()` のみで管理する。
   - 必須: `GEMINI_API_KEY`, `RECEIPT_FOLDER_ID`, `DOCUMENT_FOLDER_ID`
-  - 任意: `EXCEL_FILE_NAME`（デフォルト `家計簿_レシート記録.xlsx`）, `GEMINI_MODEL`（デフォルト `gemini-2.5-flash`）, `BACKUP_FOLDER_ID`（未設定時はレシートフォルダ配下の `backup` サブフォルダ）
+  - 任意: `EXCEL_FILE_NAME`（デフォルト `家計簿_レシート記録.xlsx`）, `GEMINI_MODEL`（デフォルト `gemini-3.8-flash`）, `BACKUP_FOLDER_ID`（未設定時はレシートフォルダ配下の `backup` サブフォルダ）
 - `.clasp.json` や `.clasprc.json` は `.gitignore` 対象であり、Git へコミットしない（テンプレートは `.clasp.json.example`）。
 - `src/appsscript.json` 以外のルート配下ファイル（`AGENTS.md`, `doc/` 等）は `rootDir: "src"` により `clasp push` 対象外。
 
