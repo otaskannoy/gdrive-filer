@@ -26,6 +26,7 @@ Googleドライブの指定フォルダに保存された書類・レシート�
 ```text
 gdrive-filer/
 ├── .gitignore              # .clasp.json や認証情報・OS一時ファイルを除外
+├── .gitattributes          # Windows/WSL間の改行コード(LF)を統一
 ├── .claspignore            # src/ 配下の .js と appsscript.json のみ push
 ├── .clasp.json.example     # clasp 設定テンプレート（scriptId と rootDir）
 ├── AGENTS.md               # 後続LLM向けプロジェクト確定仕様・ログ運用ルール

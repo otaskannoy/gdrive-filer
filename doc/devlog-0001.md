@@ -350,3 +350,46 @@
   - **Q-002（継続）**: 利用者ローカル環境での `clasp push`、スクリプトプロパティ設定、`checkConfig` 実行、およびテストファイルを用いた GAS 実機検証をいつ実施するか。
     - ステータス: Open（GAS 実機環境・スクリプトプロパティ・テストファイルが未設定のため実機未検証）
     - 次アクション: `clasp` 利用可能環境で `README.md` の Step 1〜Step 5 に従ってデプロイ・疎通確認を実施する。
+
+---
+
+## [Session: 2026-12-01 20:06 JST (Antigravity)] PR #10 マージ完了および .gitattributes 追加（LF統一）
+
+- **担当AI**: Antigravity (Gemini系モデル / 正確なビルド・バージョン番号は実行環境から取得できないため記載不可)
+- **議論テーマ**: PR #10（Issue #3 対応）の `main` マージおよびブランチ整理の完了記録と、Windows / WSL 間の改行コード（CRLF）混入防止のための `.gitattributes` 新設
+- **前提確認**:
+  - `AGENTS.md` 全文および `doc/handover.md`（同期元: `2026-11-30 21:46 JST` セッション）を確認した。
+  - `doc/devlog-0001.md` の直近セッション（332〜352行目）を確認した（過去の旧形式セクションおよび中間経緯は `AGENTS.md` と `doc/handover.md` に集約済みのため再参照していない）。
+  - `README.md` のディレクトリ構成（27〜42行目）および `git status`（`.gitattributes` 未存在）を確認した（GAS 実機環境は未参照）。
+- **関連コミット / 変更ファイル**: 未コミット（基準 `main` `023d7e7` 上に `.gitattributes`, `README.md`, `doc/devlog-0001.md`, `doc/handover.md` を追加・更新）
+
+### 証拠・決定・未確定事項
+- **[RESOLVED: Q-20261130-05]** PR #10 に対するレビュー（指摘なし）を確認したうえで `main`（`023d7e7`）へマージし、ローカルおよびリモートの `feat/issue-3-excel-backup-and-docs` ブランチを削除したため、`Q-20261130-05` をクローズする（根拠: `gh pr merge 10`, `git log`, `git ls-remote` 出力）。なお、残オープン Issue は将来スケール課題の `#5` のみである。
+- **[FACT-20261201-01]** PR #10 マージ後のローカル切替時に Windows / WSL 間の改行コード（CRLF）差分が 9 ファイルで発生したことを踏まえ、ユーザー指示によりテキストファイルの改行コードを LF に統一しバイナリ拡張子（`.xlsx`, `.pdf`, `.jpg`, `.jpeg`, `.png`）を指定する `.gitattributes` を新設して `README.md` へ追記した（根拠: 本セッションのユーザー明示指示、`.gitattributes`、`README.md`）。
+- **[OPEN]**
+  - **Q-20261201-01**: `.gitattributes`、README、および本ログ更新分のコミット・`origin/main` へのプッシュを実施するか。
+    - ステータス: Open（ユーザー指示待ち）
+    - 次アクション: ユーザーの指示があり次第 `git add` / `git commit` / `git push` を実施する。
+  - **Q-002（継続）**: 利用者ローカル環境での `clasp push`、スクリプトプロパティ設定、`checkConfig` 実行、およびテストファイルを用いた GAS 実機検証をいつ実施するか。
+    - ステータス: Open（GAS 実機環境・スクリプトプロパティ・テストファイルが未設定のため実機未検証）
+    - 次アクション: `clasp` 利用可能環境で `README.md` の Step 1〜Step 5 に従ってデプロイ・疎通確認を実施する。
+
+---
+
+## [Session: 2026-12-01 20:07 JST (Antigravity)] .gitattributes 追加およびドキュメント更新分のコミット・プッシュ（Q-20261201-01クローズ）
+
+- **担当AI**: Antigravity (Gemini系モデル / 正確なビルド・バージョン番号は実行環境から取得できないため記載不可)
+- **議論テーマ**: `.gitattributes` 新設・`README.md`・開発ログ更新分のコミットおよび `origin/main` へのプッシュ（`Q-20261201-01` クローズ）
+- **前提確認**:
+  - `AGENTS.md` 全文および `doc/handover.md`（同期元: `2026-12-01 20:06 JST` セッション）を確認した。
+  - `doc/devlog-0001.md` の直近セッション（354〜375行目）を確認した（過去の旧形式セクションおよび中間経緯は `AGENTS.md` と `doc/handover.md` に集約済みのため再参照していない）。
+  - `.gitattributes` の LF 改行コード確認および `git status` を確認した（GAS 実機環境は未参照）。
+- **関連コミット / 変更ファイル**: 本セッション完了後に `main` へコミット・`origin/main` へプッシュ予定（対象: `.gitattributes`, `README.md`, `doc/devlog-0001.md`, `doc/handover.md`）
+
+### 証拠・決定・未確定事項
+- **[FACT-20261201-02]** ユーザーより `.gitattributes`・`README.md`・開発ログ更新分のコミットおよび `origin/main` へのプッシュを承認する明示指示があった（根拠: 本セッションのユーザー明示指示）。
+- **[RESOLVED: Q-20261201-01]** `.gitattributes`、`README.md`、`doc/devlog-0001.md`、`doc/handover.md` をコミットし `origin/main` へプッシュすることにより、`Q-20261201-01` をクローズする（根拠: `FACT-20261201-02`）。
+- **[OPEN]**
+  - **Q-002（継続）**: 利用者ローカル環境での `clasp push`、スクリプトプロパティ設定、`checkConfig` 実行、およびテストファイルを用いた GAS 実機検証をいつ実施するか。
+    - ステータス: Open（GAS 実機環境・スクリプトプロパティ・テストファイルが未設定のため実機未検証）
+    - 次アクション: `clasp` 利用可能環境で `README.md` の Step 1〜Step 5 に従ってデプロイ・疎通確認を実施する。
