@@ -49,6 +49,7 @@ const ExcelService = {
       }
 
       const spreadsheet = SpreadsheetApp.openById(tempSpreadsheetId);
+      const sheetTimeZone = spreadsheet.getSpreadsheetTimeZone() || CONFIG.TIMEZONE;
       let sheet = spreadsheet.getSheetByName(CONFIG.EXCEL_SHEET_NAME);
 
       if (!sheet) {
@@ -64,10 +65,18 @@ const ExcelService = {
         this.ensureWarningHeader_(sheet);
       }
 
-      const existingKeyMap = this.collectExistingDuplicateKeys_(sheet);
+      const existingKeyMap = this.collectExistingDuplicateKeys_(sheet, sheetTimeZone);
       const prepared = this.applyDuplicateWarnings_(rows, existingKeyMap);
 
+      // 新規追記以降の出力は JST 基準に揃え、日付・記録日時列を文字列書式 '@' に固定して時差ズレ・秒欠落を防ぐ
+      spreadsheet.setSpreadsheetTimeZone(CONFIG.TIMEZONE);
       const startRow = sheet.getLastRow() + 1;
+      sheet
+        .getRange(startRow, CONFIG.EXCEL_COLUMNS.DATE + 1, prepared.rows.length, 1)
+        .setNumberFormat('@');
+      sheet
+        .getRange(startRow, CONFIG.EXCEL_COLUMNS.RECORDED_AT + 1, prepared.rows.length, 1)
+        .setNumberFormat('@');
       sheet
         .getRange(startRow, 1, prepared.rows.length, CONFIG.EXCEL_HEADERS.length)
         .setValues(prepared.rows);
@@ -151,6 +160,7 @@ const ExcelService = {
       tempSpreadsheetId = copied.id;
 
       const spreadsheet = SpreadsheetApp.openById(tempSpreadsheetId);
+      const sheetTimeZone = spreadsheet.getSpreadsheetTimeZone() || CONFIG.TIMEZONE;
       const sheet = spreadsheet.getSheetByName(CONFIG.EXCEL_SHEET_NAME);
 
       if (!sheet || sheet.getLastRow() < 2 || sheet.getLastColumn() < 1) {
@@ -159,12 +169,36 @@ const ExcelService = {
 
       const lastRow = sheet.getLastRow();
       const readCols = Math.min(sheet.getLastColumn(), CONFIG.EXCEL_HEADERS.length);
-      const rawRows = sheet.getRange(2, 1, lastRow - 1, readCols).getValues();
-      const rows = rawRows.map((row) =>
-        Array.from({ length: CONFIG.EXCEL_HEADERS.length }, (_, idx) =>
-          idx < readCols && row[idx] !== undefined ? row[idx] : ''
-        )
-      );
+      const dataRange = sheet.getRange(2, 1, lastRow - 1, readCols);
+      const rawRows = dataRange.getValues();
+      const displayRows = dataRange.getDisplayValues();
+      const rows = rawRows.map((row, rowIndex) => {
+        const displayRow = displayRows[rowIndex] || [];
+        return Array.from({ length: CONFIG.EXCEL_HEADERS.length }, (_, idx) => {
+          if (idx >= readCols || row[idx] === undefined) {
+            return '';
+          }
+          if (idx === CONFIG.EXCEL_COLUMNS.DATE) {
+            return this.normalizeReadTemporalCell_(
+              row[idx],
+              displayRow[idx],
+              sheetTimeZone,
+              (val, tz) => Formatter.normalizeExcelDateCell(val, tz),
+              '不明'
+            );
+          }
+          if (idx === CONFIG.EXCEL_COLUMNS.RECORDED_AT) {
+            return this.normalizeReadTemporalCell_(
+              row[idx],
+              displayRow[idx],
+              sheetTimeZone,
+              (val, tz) => Formatter.normalizeExcelDateTimeCell(val, tz),
+              ''
+            );
+          }
+          return row[idx];
+        });
+      });
 
       return { exists: true, fileUrl, rows };
     } finally {
@@ -224,21 +258,33 @@ const ExcelService = {
   /**
    * 既存シートの2行目以降から重複照合キーと先頭一致行番号のマップを収集する。
    * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
+   * @param {string=} sheetTimeZone
    * @return {Map<string, number>}
    * @private
    */
-  collectExistingDuplicateKeys_(sheet) {
+  collectExistingDuplicateKeys_(sheet, sheetTimeZone) {
     const keyMap = new Map();
     const lastRow = sheet.getLastRow();
     if (lastRow < 2) {
       return keyMap;
     }
 
+    const tz = sheetTimeZone || CONFIG.TIMEZONE;
     const numCols = CONFIG.EXCEL_COLUMNS.AMOUNT + 1;
-    const values = sheet.getRange(2, 1, lastRow - 1, numCols).getValues();
+    const dataRange = sheet.getRange(2, 1, lastRow - 1, numCols);
+    const values = dataRange.getValues();
+    const displayValues = dataRange.getDisplayValues();
     values.forEach((row, index) => {
-      const key = Formatter.buildReceiptDuplicateKey(
+      const displayRow = displayValues[index] || [];
+      const normalizedDate = this.normalizeReadTemporalCell_(
         row[CONFIG.EXCEL_COLUMNS.DATE],
+        displayRow[CONFIG.EXCEL_COLUMNS.DATE],
+        tz,
+        (val, targetTz) => Formatter.normalizeExcelDateCell(val, targetTz),
+        '不明'
+      );
+      const key = Formatter.buildReceiptDuplicateKey(
+        normalizedDate,
         row[CONFIG.EXCEL_COLUMNS.COMPANY_NAME],
         row[CONFIG.EXCEL_COLUMNS.AMOUNT]
       );
@@ -248,6 +294,31 @@ const ExcelService = {
     });
 
     return keyMap;
+  },
+
+  /**
+   * 既存Excelシリアル日付/日時の読取時にタイムゾーンズレを防ぐため、表示文字列を優先し、
+   * 解析できない場合のみシート自身のタイムゾーンでDateをフォーマットする。
+   * @param {*} rawValue
+   * @param {string} displayValue
+   * @param {string} sheetTimeZone
+   * @param {function(*, string=): string} normalizeFn
+   * @param {string} invalidValue
+   * @return {*}
+   * @private
+   */
+  normalizeReadTemporalCell_(rawValue, displayValue, sheetTimeZone, normalizeFn, invalidValue) {
+    if (typeof rawValue === 'string') {
+      return rawValue;
+    }
+    if (rawValue instanceof Date && !Number.isNaN(rawValue.getTime())) {
+      const fromDisplay = normalizeFn(displayValue);
+      if (fromDisplay && fromDisplay !== invalidValue) {
+        return fromDisplay;
+      }
+      return normalizeFn(rawValue, sheetTimeZone);
+    }
+    return rawValue;
   },
 
   /**

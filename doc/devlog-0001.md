@@ -542,3 +542,28 @@
 
 - **[FACT-20261202-04]** PR #16 のレビュー（Muse）にてブロッカーなしと評価され、任意の改善提案として「`NotificationService.run()` 全体を `try/catch` して送信前段階の例外も警告ログ（`console.warn`）に残す」改善案が挙げられた。これを受け、ユーザーより例外ログ対応および PR 更新の指示を受領した（根拠: PR #16 レビューコメントおよびユーザー指示）。
 - **[DECISION]** `src/NotificationService.js` の `run()` 全体を `try/catch` でラップし、内部処理 `runInternal_()`（`readReceiptRows` やプロパティ取得などの送信前段階を含む）で例外が発生した場合も `console.warn` へ記録し、ウォーターマークを更新せず終了する実装へ更新した（根拠: `[FACT-20261202-04]`）。
+
+---
+
+## [Session: 2026-12-02 21:14 JST (Antigravity)] .xlsx一時変換時のタイムゾーンズレ修正（記録日時・ウォーターマークのJST統一）
+
+- **担当AI**: Antigravity (Gemini系モデル / 正確なビルド・バージョン番号は実行環境から取得できないため記載不可)
+- **議論テーマ**: 実機テストで発覚した `NOTIFICATION_LAST_RECORDED_AT` の UTC+0 ズレの原因対策および日本時間（JST）への統一修正
+- **前提確認**:
+  - `AGENTS.md` 全文、`doc/handover.md`（同期元: `2026-12-02 20:52 JST` セッション）、および `doc/devlog-0001.md` の直近セッション（`2026-12-02 20:52 JST`）を確認した。過去の既記録セクションは `AGENTS.md` と `doc/handover.md` に集約済みのため再読していない。
+  - PR #16 マージ（`335c6b9`）・`clasp push --force` 後の実機テストに関するユーザー報告、および `src/Formatter.js` / `src/ExcelService.js` の実装を確認した。
+- **関連コミット**: `fix/jst-excel-datetime-timezone` ブランチで PR 作成予定（基準コミット: `335c6b9`）
+- **変更ファイル**: `src/Formatter.js`, `src/ExcelService.js`, `AGENTS.md`, `doc/devlog-0001.md`, `doc/handover.md`
+
+### 事実・決定・未解決課題
+
+- **[FACT-20261202-05]** PR #16 マージ（`335c6b9`）・`clasp push --force` 後の実機確認において、Excel 側の「記録日時」は日本時間（JST）で記録されている一方、スクリプトプロパティ `NOTIFICATION_LAST_RECORDED_AT` に UTC+0 の時刻が保存される事象を確認した。ユーザーより「エクセルは日本時間、プロパティは標準時になっており、日本時間に統一するのが正しい」との方針確認を得た（根拠: ユーザー実機テスト報告）。
+- **[DECISION]** `.xlsx` ↔ 一時 Google スプレッドシート変換時のタイムゾーン差異およびシリアル値解釈による 9 時間ズレを防止し、すべて JST（`Asia/Tokyo`）に統一するため以下を実装した（根拠: `[FACT-20261202-05]`）。
+  1. `src/Formatter.js`: `normalizeExcelDateCell` および `normalizeExcelDateTimeCell` に任意の `timeZone` 引数を追加（未指定時は `CONFIG.TIMEZONE`）。
+  2. `src/ExcelService.js`:
+     - `appendReceiptRows` にて既存行読取時の一時シートのタイムゾーン（`spreadsheet.getSpreadsheetTimeZone()`）を取得して照合したうえで、追記前に `spreadsheet.setSpreadsheetTimeZone(CONFIG.TIMEZONE)` を明示設定し、新規追記行の「日付」「記録日時」列へテキスト書式 `'@'` を設定して `yyyy/MM/dd`・`yyyy/MM/dd HH:mm:ss` の文字列として保持する（シリアル変換による時差ズレ・秒欠落を防止）。
+     - `readReceiptRows` および `collectExistingDuplicateKeys_` にて、既存シリアル日時セル読取時に `getDisplayValues()` を優先して壁時計どおりの日時文字列を取得し、解析不能時のみ `sheetTimeZone` で `Date` をフォーマットする共通ヘルパー `normalizeReadTemporalCell_` を導入した。
+- **[OPEN]**
+  - **Q-20261202-04**: 本 JST 統一修正 PR（`fix/jst-excel-datetime-timezone`）のレビュー・マージ、`clasp push --force`、および既存の UTC 値が入っている `NOTIFICATION_LAST_RECORDED_AT` をクリア／JST へ同期したうえでの GAS 実機再テスト。
+    - ステータス: Open（PR 作成・レビュー待ち）
+    - 次アクション: 検証完了後に PR を作成し、レビュー・マージ後に `clasp push --force` と実機再確認を行う。
