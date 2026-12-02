@@ -124,3 +124,8 @@
 - `NOTIFICATION_EMAIL` 未設定または未通知明細が 0 件の場合はメールを送信せず、ログ記録のみ行って終了する。
 - 1 件以上ある場合のみ `MailApp.sendEmail` で `警告` 列・合計金額・Excel URL を含む HTML メール（動的文字列は `Formatter.escapeHtml` 適用）を送信し、**送信成功後にのみ**最大記録日時でウォーターマークを更新する（at-least-once）。
 - セキュリティと権限: `checkConfig()` や実行ログにはメールアドレス本体を出力せず（設定有無のみ表示）、`src/appsscript.json` に `https://www.googleapis.com/auth/script.send_mail` スコープを付与する。
+
+### 4.7 開発・検証上の教訓（GAS / Sheets 境界チェック）
+- **暗黙の型変換・TZ 決定の排除**: Sheets へ書き込む日時・日付・コード文字列は暗黙のシリアル型変換を防ぐため `setNumberFormat('@')` 等で型を明示し、シート由来の `Date` 読取時は `CONFIG.TIMEZONE` を決め打ちせず `getDisplayValues()` と `spreadsheet.getSpreadsheetTimeZone()` のどちらが正本かを設計時に必ず確認する。
+- **モックテストでの TZ 不一致網羅と限界明示**: ローカルモック検証では「シート TZ ≠ スクリプト TZ（例: `Etc/GMT` vs `Asia/Tokyo`）」の異常系を必須テストケースに含めつつ、Google Drive 変換・Sheets 型推論の実挙動はモックで保証できない前提で扱う。
+- **実機テスト手順の具体化**: GAS 実機テスト手順には抽象的な成功確認ではなく、具体的な値の突合条件（例: Excel 最新行の記録日時と `NOTIFICATION_LAST_RECORDED_AT` が JST で時分まで一致すること）を明記する。
