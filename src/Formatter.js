@@ -198,6 +198,83 @@ const Formatter = {
   },
 
   /**
+   * Excel/Sheets セルから読み取った記録日時（Date型または文字列）を
+   * ゼロ埋め 'yyyy/MM/dd HH:mm:ss' 形式に正規化する。不正または空の場合は空文字を返す。
+   * 既存の 'yyyy/MM/dd HH:mm' 形式（秒なし）は ':00' 補完で後方互換対応する。
+   * @param {Date|string|number} rawValue
+   * @return {string}
+   */
+  normalizeExcelDateTimeCell(rawValue) {
+    if (rawValue instanceof Date && !Number.isNaN(rawValue.getTime())) {
+      return Utilities.formatDate(rawValue, CONFIG.TIMEZONE, 'yyyy/MM/dd HH:mm:ss');
+    }
+
+    const normalized = this.toHalfWidthDigits(rawValue).trim();
+    if (!normalized) {
+      return '';
+    }
+
+    const match = normalized.match(
+      /^(\d{4})[/-](\d{1,2})[/-](\d{1,2})[ T](\d{1,2}):(\d{1,2})(?::(\d{1,2}))?$/
+    );
+    if (!match) {
+      return '';
+    }
+
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    const hour = Number(match[4]);
+    const minute = Number(match[5]);
+    const second = match[6] !== undefined ? Number(match[6]) : 0;
+
+    if (
+      year < 1900 ||
+      year > 2100 ||
+      month < 1 ||
+      month > 12 ||
+      day < 1 ||
+      day > 31 ||
+      hour < 0 ||
+      hour > 23 ||
+      minute < 0 ||
+      minute > 59 ||
+      second < 0 ||
+      second > 59
+    ) {
+      return '';
+    }
+
+    const dt = new Date(year, month - 1, day);
+    if (dt.getFullYear() !== year || dt.getMonth() !== month - 1 || dt.getDate() !== day) {
+      return '';
+    }
+
+    const yyyy = String(year).padStart(4, '0');
+    const mm = String(month).padStart(2, '0');
+    const dd = String(day).padStart(2, '0');
+    const hh = String(hour).padStart(2, '0');
+    const mi = String(minute).padStart(2, '0');
+    const ss = String(second).padStart(2, '0');
+    return `${yyyy}/${mm}/${dd} ${hh}:${mi}:${ss}`;
+  },
+
+  /**
+   * HTML埋め込み向けに特殊文字をエスケープする。
+   * @param {string|number} rawText
+   * @return {string}
+   */
+  escapeHtml(rawText) {
+    const str = rawText === null || rawText === undefined ? '' : String(rawText);
+    return str
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  },
+
+  /**
    * 既存ファイル名と重複しないリネーム後ファイル名を組み立て、追跡セットに登録する。
    * @param {string} dateYyyyMmDd
    * @param {string} companyName

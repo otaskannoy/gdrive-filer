@@ -118,6 +118,69 @@ const ExcelService = {
   },
 
   /**
+   * 対象フォルダ内の既存 .xlsx ファイルから記帳済みデータ行（2行目以降）を読み取る。
+   * 既存の一時スプレッドシート変換の仕組みを流用し、読み取り後に一時ファイルを削除する。
+   *
+   * @param {string} folderId
+   * @param {string} excelFileName
+   * @return {{exists: boolean, fileUrl: string, rows: Array<Array<*>>}}
+   */
+  readReceiptRows(folderId, excelFileName) {
+    const existingFile = DriveService.findFileByNameInFolder(
+      folderId,
+      excelFileName,
+      CONFIG.EXCEL_MIME_TYPE
+    );
+
+    if (!existingFile) {
+      return { exists: false, fileUrl: '', rows: [] };
+    }
+
+    const fileUrl = existingFile.getUrl();
+    let tempSpreadsheetId = null;
+
+    try {
+      const copied = Drive.Files.copy(
+        {
+          name: `_tmp_gdrive_filer_read_${Date.now()}`,
+          mimeType: CONFIG.SPREADSHEET_MIME_TYPE,
+        },
+        existingFile.getId(),
+        { supportsAllDrives: true }
+      );
+      tempSpreadsheetId = copied.id;
+
+      const spreadsheet = SpreadsheetApp.openById(tempSpreadsheetId);
+      const sheet = spreadsheet.getSheetByName(CONFIG.EXCEL_SHEET_NAME);
+
+      if (!sheet || sheet.getLastRow() < 2 || sheet.getLastColumn() < 1) {
+        return { exists: true, fileUrl, rows: [] };
+      }
+
+      const lastRow = sheet.getLastRow();
+      const readCols = Math.min(sheet.getLastColumn(), CONFIG.EXCEL_HEADERS.length);
+      const rawRows = sheet.getRange(2, 1, lastRow - 1, readCols).getValues();
+      const rows = rawRows.map((row) =>
+        Array.from({ length: CONFIG.EXCEL_HEADERS.length }, (_, idx) =>
+          idx < readCols && row[idx] !== undefined ? row[idx] : ''
+        )
+      );
+
+      return { exists: true, fileUrl, rows };
+    } finally {
+      if (tempSpreadsheetId) {
+        try {
+          Drive.Files.remove(tempSpreadsheetId, { supportsAllDrives: true });
+        } catch (cleanupError) {
+          console.error(
+            `[Excel] 一時スプレッドシート (ID: ${tempSpreadsheetId}) の削除に失敗しました: ${cleanupError.message}`
+          );
+        }
+      }
+    }
+  },
+
+  /**
    * 1行目にヘッダー行を書き込み、見出し書式を設定する。
    * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
    * @private

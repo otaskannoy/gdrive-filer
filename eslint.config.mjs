@@ -7,6 +7,7 @@ const GAS_GLOBALS = {
   DriveApp: 'readonly',
   LockService: 'readonly',
   Logger: 'readonly',
+  MailApp: 'readonly',
   PropertiesService: 'readonly',
   ScriptApp: 'readonly',
   SpreadsheetApp: 'readonly',
@@ -22,6 +23,7 @@ const MODULE_GLOBALS = {
   GeminiService: 'readonly',
   ExcelService: 'readonly',
   BatchProcessor: 'readonly',
+  NotificationService: 'readonly',
 };
 
 export default [
@@ -105,13 +107,24 @@ export default [
     },
   },
   {
+    files: ['src/NotificationService.js'],
+    languageOptions: {
+      globals: {
+        NotificationService: 'off',
+      },
+    },
+    rules: {
+      'no-unused-vars': ['error', { varsIgnorePattern: '^NotificationService$' }],
+    },
+  },
+  {
     files: ['src/Main.js'],
     rules: {
       'no-unused-vars': [
         'error',
         {
           varsIgnorePattern:
-            '^(runReceiptBatch|runDocumentBatch|setupTriggers|clearTriggers|checkConfig)$',
+            '^(runReceiptBatch|runDocumentBatch|runNotificationTask|setupTriggers|clearTriggers|checkConfig)$',
         },
       ],
     },

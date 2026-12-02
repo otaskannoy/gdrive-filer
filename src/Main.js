@@ -21,8 +21,18 @@ function runDocumentBatch() {
 }
 
 /**
+ * 未通知のレシート記帳明細をHTMLメールで送信する通知タスク（手動トリガー登録用エントリポイント）
+ */
+function runNotificationTask() {
+  withScriptLock_('runNotificationTask', () => {
+    NotificationService.run();
+  });
+}
+
+/**
  * レシート用・書類用の毎日実行トリガーを時間をずらして独立登録する。
  * 既存の同名ハンドラのトリガーは重複防止のため再作成前に削除する。
+ * 通知タスク（runNotificationTask）は運用方針により手動でトリガー登録するため対象外とする。
  */
 function setupTriggers() {
   clearTriggers();
@@ -37,7 +47,8 @@ function setupTriggers() {
 }
 
 /**
- * 本システムが登録したバッチトリガーをすべて削除する。
+ * 本システムが自動登録したバッチトリガー（runReceiptBatch / runDocumentBatch）を削除する。
+ * 手動登録された runNotificationTask のトリガーは削除対象に含めない。
  */
 function clearTriggers() {
   const targetHandlers = new Set(['runReceiptBatch', 'runDocumentBatch']);
@@ -93,6 +104,13 @@ function checkConfig() {
       `- BACKUP_FOLDER_ID: 未設定（レシートフォルダ配下の "${CONFIG.BACKUP_SUBFOLDER_NAME}" サブフォルダを使用、保持期間: ${CONFIG.BACKUP_RETENTION_DAYS}日間）`
     );
   }
+
+  const notificationEmail = ConfigService.getNotificationEmail();
+  const notificationWatermark = ConfigService.getNotificationLastRecordedAt();
+  console.log(
+    `- NOTIFICATION_EMAIL: ${notificationEmail ? '設定済み' : '未設定（通知機能は無効）'}`
+  );
+  console.log(`- NOTIFICATION_LAST_RECORDED_AT: ${notificationWatermark || '未設定'}`);
 }
 
 /**

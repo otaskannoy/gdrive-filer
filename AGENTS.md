@@ -85,7 +85,8 @@
 ### 4.1 設定管理・セキュリティ
 - APIキーやフォルダIDはソースコードに直書きせず、`PropertiesService.getScriptProperties()` のみで管理する。
   - 必須: `GEMINI_API_KEY`, `RECEIPT_FOLDER_ID`, `DOCUMENT_FOLDER_ID`
-  - 任意: `EXCEL_FILE_NAME`（デフォルト `家計簿_レシート記録.xlsx`）, `GEMINI_MODEL`（デフォルト `gemini-3.8-flash`）, `BACKUP_FOLDER_ID`（未設定時はレシートフォルダ配下の `backup` サブフォルダ）
+  - 任意: `EXCEL_FILE_NAME`（デフォルト `家計簿_レシート記録.xlsx`）, `GEMINI_MODEL`（デフォルト `gemini-3.8-flash`）, `BACKUP_FOLDER_ID`（未設定時はレシートフォルダ配下の `backup` サブフォルダ）, `NOTIFICATION_EMAIL`（通知先・未設定時は通知無効）
+  - 自動管理: `PENDING_RECEIPT_RENAMES`（リネーム未完了退避マップ）, `NOTIFICATION_LAST_RECORDED_AT`（最終通知済み記録日時ウォーターマーク）
 - `.clasp.json` や `.clasprc.json` は `.gitignore` 対象であり、Git へコミットしない（テンプレートは `.clasp.json.example`）。
 - `src/appsscript.json` 以外のルート配下ファイル（`AGENTS.md`, `doc/` 等）は `rootDir: "src"` により `clasp push` 対象外。
 
@@ -115,3 +116,10 @@
 ### 4.5 GAS制限・レート制限対策
 - 1回あたり最大 `20` 件 (`MAX_FILES_PER_RUN`)、APIリクエスト間 `4000ms` 待機 (`API_WAIT_MS`)、`15MB` 以上スキップ (`MAX_FILE_SIZE_BYTES`)、4分30秒実行時間ガード (`MAX_EXECUTION_MS`)、`LockService` による多重起動防止、HTTP 429/500/503 リトライ。
 - トリガーは `runReceiptBatch`（レシート用）と `runDocumentBatch`（書類用）を独立登録する。
+
+### 4.6 記帳明細メール通知タスク（Issue #13）
+- レシートバッチとは独立した通知タスク `runNotificationTask`（`src/NotificationService.js`）として実行し、トリガーはユーザーが GAS エディタから**手動で登録**する（`setupTriggers()` / `clearTriggers()` の自動登録・削除対象には含めない）。
+- `ExcelService.readReceiptRows` で一時スプレッドシート経由（`finally` で確実削除）により `.xlsx` を読み取り、8列目の「記録日時」（`Date` 型・旧 `HH:mm` 形式・新 `yyyy/MM/dd HH:mm:ss` 形式を統一正規化）が `NOTIFICATION_LAST_RECORDED_AT` より後の行を抽出する（初回未設定時は有効行すべてが対象）。
+- `NOTIFICATION_EMAIL` 未設定または未通知明細が 0 件の場合はメールを送信せず、ログ記録のみ行って終了する。
+- 1 件以上ある場合のみ `MailApp.sendEmail` で `警告` 列・合計金額・Excel URL を含む HTML メール（動的文字列は `Formatter.escapeHtml` 適用）を送信し、**送信成功後にのみ**最大記録日時でウォーターマークを更新する（at-least-once）。
+- セキュリティと権限: `checkConfig()` や実行ログにはメールアドレス本体を出力せず（設定有無のみ表示）、`src/appsscript.json` に `https://www.googleapis.com/auth/script.send_mail` スコープを付与する。

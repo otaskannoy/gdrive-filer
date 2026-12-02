@@ -61,6 +61,8 @@ const CONFIG = {
     GEMINI_MODEL: 'GEMINI_MODEL',
     BACKUP_FOLDER_ID: 'BACKUP_FOLDER_ID',
     PENDING_RECEIPT_RENAMES: 'PENDING_RECEIPT_RENAMES',
+    NOTIFICATION_EMAIL: 'NOTIFICATION_EMAIL',
+    NOTIFICATION_LAST_RECORDED_AT: 'NOTIFICATION_LAST_RECORDED_AT',
   },
 };
 
@@ -168,5 +170,35 @@ const ConfigService = {
       return;
     }
     props.setProperty(CONFIG.PROPERTY_KEYS.PENDING_RECEIPT_RENAMES, JSON.stringify(pendingMap));
+  },
+
+  /**
+   * 任意の通知先メールアドレスを取得する。未設定時は空文字を返す。
+   * @return {string}
+   */
+  getNotificationEmail() {
+    return this.getOptionalProperty(CONFIG.PROPERTY_KEYS.NOTIFICATION_EMAIL, '');
+  },
+
+  /**
+   * 最終通知済みの記録日時ウォーターマークを取得する。未設定時は空文字を返す。
+   * @return {string}
+   */
+  getNotificationLastRecordedAt() {
+    return this.getOptionalProperty(CONFIG.PROPERTY_KEYS.NOTIFICATION_LAST_RECORDED_AT, '');
+  },
+
+  /**
+   * 最終通知済みの記録日時ウォーターマークを保存する。空の場合はプロパティを削除する。
+   * @param {string} recordedAt
+   */
+  saveNotificationLastRecordedAt(recordedAt) {
+    const props = PropertiesService.getScriptProperties();
+    const trimmed = String(recordedAt || '').trim();
+    if (!trimmed) {
+      props.deleteProperty(CONFIG.PROPERTY_KEYS.NOTIFICATION_LAST_RECORDED_AT);
+      return;
+    }
+    props.setProperty(CONFIG.PROPERTY_KEYS.NOTIFICATION_LAST_RECORDED_AT, trimmed);
   },
 };

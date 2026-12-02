@@ -497,3 +497,48 @@
   - **Q-20261202-02**: 本実機テスト完了記録（`doc/devlog-0001.md`, `doc/handover.md`）の `main` へのコミット・`origin/main` プッシュ要否、および続く Issue #13（記帳明細の通知別タスク化・HTML メール送信）の設計確認・着手可否。
     - ステータス: Open（ユーザー指示待ち）
     - 次アクション: ユーザーの指示に応じて本ログ更新をコミット・プッシュするか、Issue #13 の設計確認へ進む。
+
+---
+
+## [Session: 2026-12-02 20:38 JST (Antigravity)] Issue #13 記帳明細通知タスク・HTMLメール送信の実装
+
+- **担当AI**: Antigravity (Gemini系モデル / 正確なビルド・バージョン番号は実行環境から取得できないため記載不可)
+- **議論テーマ**: GitHub Issue #13（記帳明細の通知別タスク化・未通知分の HTML メール送信）の設計確認・ローカル実装
+- **前提確認**:
+  - `AGENTS.md` 全文、`doc/handover.md`（同期元: `2026-12-02 20:32 JST` セッション）、および `doc/devlog-0001.md` の直近セッション（`2026-12-02 20:32 JST`）を確認した。過去の既記録セクションは `AGENTS.md` と `doc/handover.md` に集約済みのため再読していない。
+  - GitHub Issue #13 の本文・コメントおよび関連ソース（`src/appsscript.json`, `eslint.config.mjs`, `src/Config.js`, `src/Formatter.js`, `src/ExcelService.js`, `src/BatchProcessor.js`, `src/Main.js`, `README.md`）を確認した。
+- **関連コミット**: 未コミット（基準コミット: `6c23e29`）
+- **変更ファイル**: `src/appsscript.json`, `eslint.config.mjs`, `src/Config.js`, `src/Formatter.js`, `src/ExcelService.js`, `src/BatchProcessor.js`, `src/Main.js`, `src/NotificationService.js`, `README.md`, `AGENTS.md`, `doc/devlog-0001.md`, `doc/handover.md`
+
+### 事実・決定・解決
+
+- **[FACT-20261202-03]** ユーザーより、通知タスクについて「トリガーは手動で登録する」「タスク起動してから通知対象がなければログ記録して終了する」との明示指示を受領した。また、`警告` 列を HTML メールに含めること、初回ウォーターマーク未設定時は有効行すべてを送信すること、記録日時を秒単位（`yyyy/MM/dd HH:mm:ss`）へ拡張することの方針のもと実装へ進んだ（根拠: ユーザー指示および Issue #13 仕様）。
+- **[DECISION]** Issue #13 について以下を実装した（根拠: `[FACT-20261202-03]`）。
+  1. `src/appsscript.json` に `https://www.googleapis.com/auth/script.send_mail` を追加し、`eslint.config.mjs` に `MailApp` / `NotificationService` / `runNotificationTask` を登録した。
+  2. `src/Config.js` に `NOTIFICATION_EMAIL` と `NOTIFICATION_LAST_RECORDED_AT` の getter/setter を追加した。
+  3. `src/Formatter.js` に `normalizeExcelDateTimeCell`（`Date` 型・旧 `HH:mm`・新 `HH:mm:ss` の統一正規化）と `escapeHtml` を追加した。
+  4. `src/ExcelService.js` に一時スプレッドシート変換による読み取り専用メソッド `readReceiptRows` を追加し、`src/BatchProcessor.js` の `recordedAt` フォーマットを `'yyyy/MM/dd HH:mm:ss'` へ拡張した。
+  5. `src/NotificationService.js` を新設し、`NOTIFICATION_EMAIL` 未設定・Excel 不在・未通知 0 件時は送信せずログ記録して終了する処理、1 件以上時の HTML/テキストメール生成・`MailApp.sendEmail` 送信、送信成功後のみのウォーターマーク更新を実装した。ログ・`checkConfig` にはメールアドレス本体を出力しない。
+  6. `src/Main.js` に `runNotificationTask()` と `checkConfig()` への通知設定表示を追加した。`setupTriggers()` / `clearTriggers()` はユーザー指示に従い `runReceiptBatch` / `runDocumentBatch` のみを対象とし、手動登録される `runNotificationTask` トリガーには干渉しない設計とした。
+- **[RESOLVED: Q-20261202-02]** `6c23e29` にてテスト完了記録を `main` へプッシュ済みであり、本セッションにて Issue #13 の設計確認およびローカル実装に着手したため `Q-20261202-02` をクローズする（根拠: `[FACT-20261202-03]`）。
+- **[OPEN]**
+  - **Q-20261202-03**: Issue #13 の実装に対する PR 作成・レビュー・マージ、`clasp push --force`、GAS エディタでの `script.send_mail` 再認可・`NOTIFICATION_EMAIL` 設定・`runNotificationTask` 手動トリガー登録・実機テスト。
+    - ステータス: Open（PR 作成・指示待ち）
+    - 次アクション: 検証完了後、ユーザー指示に応じて Issue #13 の PR 作成および GAS 反映・実機テスト手順の案内を行う。
+
+---
+
+## [Session: 2026-12-02 20:52 JST (Antigravity)] PR #16 レビュー指摘対応（通知タスク例外ログ化）
+
+- **担当AI**: Antigravity (Gemini系モデル / 正確なビルド・バージョン番号は実行環境から取得できないため記載不可)
+- **議論テーマ**: PR #16 のレビュー指摘（任意の改善提案 1: `NotificationService.run()` の送信前例外ログ化）への対応と PR 更新
+- **前提確認**:
+  - `AGENTS.md` 全文、`doc/handover.md`（同期元: `2026-12-02 20:38 JST` セッション）、および `doc/devlog-0001.md` の直近セッション（`2026-12-02 20:38 JST`）を確認した。過去の既記録セクションは `AGENTS.md` と `doc/handover.md` に集約済みのため再読していない。
+  - PR #16 のレビューコメント（Muse）および `src/NotificationService.js` を確認した。
+- **関連コミット**: `feat/issue-13-notification-task` 上に追加コミット予定（直前コミット: `b45b7fb`）
+- **変更ファイル**: `src/NotificationService.js`, `doc/devlog-0001.md`, `doc/handover.md`
+
+### 事実・決定
+
+- **[FACT-20261202-04]** PR #16 のレビュー（Muse）にてブロッカーなしと評価され、任意の改善提案として「`NotificationService.run()` 全体を `try/catch` して送信前段階の例外も警告ログ（`console.warn`）に残す」改善案が挙げられた。これを受け、ユーザーより例外ログ対応および PR 更新の指示を受領した（根拠: PR #16 レビューコメントおよびユーザー指示）。
+- **[DECISION]** `src/NotificationService.js` の `run()` 全体を `try/catch` でラップし、内部処理 `runInternal_()`（`readReceiptRows` やプロパティ取得などの送信前段階を含む）で例外が発生した場合も `console.warn` へ記録し、ウォーターマークを更新せず終了する実装へ更新した（根拠: `[FACT-20261202-04]`）。
