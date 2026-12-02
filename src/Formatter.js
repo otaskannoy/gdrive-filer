@@ -168,11 +168,12 @@ const Formatter = {
   /**
    * Excel/Sheets セルから読み取った日付値（Date型または文字列）を YYYY/MM/DD（不明時は '不明'）に正規化する。
    * @param {Date|string|number} rawValue
+   * @param {string=} timeZone
    * @return {string}
    */
-  normalizeExcelDateCell(rawValue) {
+  normalizeExcelDateCell(rawValue, timeZone) {
     if (rawValue instanceof Date && !Number.isNaN(rawValue.getTime())) {
-      return Utilities.formatDate(rawValue, CONFIG.TIMEZONE, 'yyyy/MM/dd');
+      return Utilities.formatDate(rawValue, timeZone || CONFIG.TIMEZONE, 'yyyy/MM/dd');
     }
     return this.formatDateSlash(this.normalizeDateYyyyMmDd(rawValue));
   },
@@ -202,11 +203,12 @@ const Formatter = {
    * ゼロ埋め 'yyyy/MM/dd HH:mm:ss' 形式に正規化する。不正または空の場合は空文字を返す。
    * 既存の 'yyyy/MM/dd HH:mm' 形式（秒なし）は ':00' 補完で後方互換対応する。
    * @param {Date|string|number} rawValue
+   * @param {string=} timeZone
    * @return {string}
    */
-  normalizeExcelDateTimeCell(rawValue) {
+  normalizeExcelDateTimeCell(rawValue, timeZone) {
     if (rawValue instanceof Date && !Number.isNaN(rawValue.getTime())) {
-      return Utilities.formatDate(rawValue, CONFIG.TIMEZONE, 'yyyy/MM/dd HH:mm:ss');
+      return Utilities.formatDate(rawValue, timeZone || CONFIG.TIMEZONE, 'yyyy/MM/dd HH:mm:ss');
     }
 
     const normalized = this.toHalfWidthDigits(rawValue).trim();
