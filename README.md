@@ -3,6 +3,15 @@
 Googleドライブの指定フォルダに保存された書類・レシート（PDF / JPEG）を Google Apps Script (GAS) の定期実行で抽出し、**Gemini API (VLM)** で中身を解析して自動リネームするシステムです。  
 レシートについては、リネームに加えて同フォルダ内の **Excel ファイル（`.xlsx`）** のファイルIDを維持したまま、仕分け区分・決済手段・購入品目を含めて自動記帳します。
 
+
+---
+
+## 全体図
+
+![gdrive-filer のしくみ](doc/images/gdrive-filer-overview.png)
+
+運用の流れとデータ連携の詳しい説明は [全体図：gdrive-filer のしくみ（Discussion #18）](https://github.com/otaskannoy/gdrive-filer/discussions/18) にあります。
+
 ---
 
 ## 主な機能
