@@ -7,8 +7,24 @@ const NotificationService = {
    * 未通知のレシート記帳明細を抽出し、HTMLメールで送信する。
    * 通知先未設定または通知対象が0件の場合はログ記録のみ行って終了する。
    * メール送信成功後にのみウォーターマーク（NOTIFICATION_LAST_RECORDED_AT）を更新する。
+   * 送信前段階を含む例外発生時は警告ログへ記録し、ウォーターマークを更新せず終了する。
    */
   run() {
+    try {
+      this.runInternal_();
+    } catch (err) {
+      const message = err && err.message ? err.message : String(err);
+      console.warn(
+        `[Notification] 通知タスクの実行中にエラーが発生したため終了します（ウォーターマークは更新せず次回再試行します）: ${message}`
+      );
+    }
+  },
+
+  /**
+   * 通知処理本体を実行する。
+   * @private
+   */
+  runInternal_() {
     const toEmail = ConfigService.getNotificationEmail();
     if (!toEmail) {
       console.log('[Notification] NOTIFICATION_EMAIL が未設定のため、通知処理を終了します。');

@@ -525,3 +525,20 @@
   - **Q-20261202-03**: Issue #13 の実装に対する PR 作成・レビュー・マージ、`clasp push --force`、GAS エディタでの `script.send_mail` 再認可・`NOTIFICATION_EMAIL` 設定・`runNotificationTask` 手動トリガー登録・実機テスト。
     - ステータス: Open（PR 作成・指示待ち）
     - 次アクション: 検証完了後、ユーザー指示に応じて Issue #13 の PR 作成および GAS 反映・実機テスト手順の案内を行う。
+
+---
+
+## [Session: 2026-12-02 20:52 JST (Antigravity)] PR #16 レビュー指摘対応（通知タスク例外ログ化）
+
+- **担当AI**: Antigravity (Gemini系モデル / 正確なビルド・バージョン番号は実行環境から取得できないため記載不可)
+- **議論テーマ**: PR #16 のレビュー指摘（任意の改善提案 1: `NotificationService.run()` の送信前例外ログ化）への対応と PR 更新
+- **前提確認**:
+  - `AGENTS.md` 全文、`doc/handover.md`（同期元: `2026-12-02 20:38 JST` セッション）、および `doc/devlog-0001.md` の直近セッション（`2026-12-02 20:38 JST`）を確認した。過去の既記録セクションは `AGENTS.md` と `doc/handover.md` に集約済みのため再読していない。
+  - PR #16 のレビューコメント（Muse）および `src/NotificationService.js` を確認した。
+- **関連コミット**: `feat/issue-13-notification-task` 上に追加コミット予定（直前コミット: `b45b7fb`）
+- **変更ファイル**: `src/NotificationService.js`, `doc/devlog-0001.md`, `doc/handover.md`
+
+### 事実・決定
+
+- **[FACT-20261202-04]** PR #16 のレビュー（Muse）にてブロッカーなしと評価され、任意の改善提案として「`NotificationService.run()` 全体を `try/catch` して送信前段階の例外も警告ログ（`console.warn`）に残す」改善案が挙げられた。これを受け、ユーザーより例外ログ対応および PR 更新の指示を受領した（根拠: PR #16 レビューコメントおよびユーザー指示）。
+- **[DECISION]** `src/NotificationService.js` の `run()` 全体を `try/catch` でラップし、内部処理 `runInternal_()`（`readReceiptRows` やプロパティ取得などの送信前段階を含む）で例外が発生した場合も `console.warn` へ記録し、ウォーターマークを更新せず終了する実装へ更新した（根拠: `[FACT-20261202-04]`）。
