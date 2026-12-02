@@ -451,3 +451,28 @@
 
 - **[FACT-20261201-06]** ユーザーより `PUSH` の指示を受領した（根拠: ユーザー指示）。
 - **[RESOLVED: Q-20261201-02]** 未コミットの 5 ファイル（`AGENTS.md`, `README.md`, `src/Config.js`, `doc/devlog-0001.md`, `doc/handover.md`）について、検証スクリプト（`npm run format:check`, `npm run lint`, `python3 -B scripts/check_devlog.py`）の通過を確認のうえ `main` へコミットし、`origin/main` へプッシュすることで `Q-20261201-02` をクローズする（根拠: `[FACT-20261201-06]`, `[FACT-20261201-05]`）。現在アクティブな未解決課題は残っていない。
+
+---
+
+## [Session: 2026-12-02 20:13 JST (Antigravity)] Issue #14 重複疑いレシートへのExcel警告マーク付与の実装
+
+- **担当AI**: Antigravity (Gemini系モデル / 正確なビルド・バージョン番号は実行環境から取得できないため記載不可)
+- **議論テーマ**: GitHub Issue #14（重複の疑いがあるレシート記帳への Excel 警告マーク付与）の設計合意および実装
+- **前提確認**:
+  - `AGENTS.md` 全文、`doc/handover.md`（同期元: `2026-12-01 22:07 JST` セッション）、および `doc/devlog-0001.md` の直近セッション（`2026-12-01 22:07 JST`）を確認した。過去の既記録セクションは `AGENTS.md` と `doc/handover.md` に集約済みのため再読していない。
+  - GitHub Issue #5, #13, #14 の本文・コメントおよび現行ソース（`src/Config.js`, `src/Formatter.js`, `src/ExcelService.js`, `src/BatchProcessor.js`, `src/Main.js`, `src/appsscript.json`, `README.md`, `eslint.config.mjs`）を確認した。
+- **関連コミット**: 未コミット（基準コミット: `bb64a6f`）
+- **変更ファイル**: `src/Config.js`, `src/Formatter.js`, `src/ExcelService.js`, `src/BatchProcessor.js`, `README.md`, `AGENTS.md`, `doc/devlog-0001.md`, `doc/handover.md`
+
+### 経緯・事実・決定
+
+- **[FACT-20261202-01]** オープン中の Issue として `#5`（既存）、`#13`（通知別タスク化・HTMLメール送信）、`#14`（重複疑いレシートへの Excel 警告マーク付与）を確認した。ユーザーより `#14` の設計確認を求められ、推奨案（同一バッチ内重複は先着1件通常・2件目以降に `⚠️` を付与する A案、および 3 項目すべて `不明`/`0` の解析不能行は重複照合から除外する方針）についてユーザー承認を得た（根拠: `gh issue list` 出力およびユーザー指示）。
+- **[DECISION]** Issue #14 の実装として以下を確定・実装した（根拠: `[FACT-20261202-01]` および Issue #14 仕様）。
+  1. `src/Config.js` の `EXCEL_HEADERS` 末尾に 9 列目 `'警告'` を追加し、`EXCEL_COLUMNS` と `DUPLICATE_WARNING_MARK: '⚠️'` を定義した。
+  2. `src/Formatter.js` に `normalizeExcelDateCell`（Sheets 変換後の `Date` 型と文字列の両対応）と `buildReceiptDuplicateKey`（正規化済み日付・サニタイズ済み店舗名・金額の複合キー生成、3 項目完全不明時は `''` 返却）を追加した。
+  3. `src/ExcelService.js` に `ensureWarningHeader_`（8 列以下の既存 `.xlsx` に対する列挿入＋9 列目ヘッダー補完）、`collectExistingDuplicateKeys_`（2 行目以降 1〜4 列目読取）、`applyDuplicateWarnings_`（既存行・同一バッチ先行行との照合、`⚠️` 付与および `console.warn` ログ出力）を追加し、`appendReceiptRows` が `{ appendedCount, duplicateWarningCount }` を返すよう拡張した。
+  4. `src/BatchProcessor.js` の `runReceipts()` で 9 列目初期値 `''` を構築し、終了ログへ `重複警告: N件` を追加した（`runDocuments()` は対象外のため無変更）。
+- **[OPEN]**
+  - **Q-20261202-01**: Issue #14 の実装に対する `clasp push`・GAS 実機疎通テスト、Git コミット・`origin/main` プッシュ（および Issue #14 クローズ）のタイミング、ならびに続く Issue #13 の設計着手可否。
+    - ステータス: Open（ユーザー指示待ち）
+    - 次アクション: ユーザーの指示に応じて `clasp push` / 実機検証案内、コミット・プッシュ、または Issue #13 の設計確認へ進む。

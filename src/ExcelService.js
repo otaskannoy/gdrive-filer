@@ -11,10 +11,11 @@ const ExcelService = {
    * @param {string} folderId
    * @param {string} excelFileName
    * @param {Array<Array<string|number>>} rows
+   * @return {{appendedCount: number, duplicateWarningCount: number}}
    */
   appendReceiptRows(folderId, excelFileName, rows) {
     if (!rows || rows.length === 0) {
-      return;
+      return { appendedCount: 0, duplicateWarningCount: 0 };
     }
 
     const existingFile = DriveService.findFileByNameInFolder(
@@ -59,10 +60,17 @@ const ExcelService = {
 
       if (sheet.getLastRow() === 0) {
         this.writeHeaderRow_(sheet);
+      } else {
+        this.ensureWarningHeader_(sheet);
       }
 
+      const existingKeyMap = this.collectExistingDuplicateKeys_(sheet);
+      const prepared = this.applyDuplicateWarnings_(rows, existingKeyMap);
+
       const startRow = sheet.getLastRow() + 1;
-      sheet.getRange(startRow, 1, rows.length, CONFIG.EXCEL_HEADERS.length).setValues(rows);
+      sheet
+        .getRange(startRow, 1, prepared.rows.length, CONFIG.EXCEL_HEADERS.length)
+        .setValues(prepared.rows);
 
       // エクスポート前にシートへの変更を確実に反映させる
       SpreadsheetApp.flush();
@@ -75,7 +83,7 @@ const ExcelService = {
           supportsAllDrives: true,
         });
         console.log(
-          `[Excel] 既存ファイル "${excelFileName}" (ID: ${existingFile.getId()}) に ${rows.length} 行を追記して上書きしました。`
+          `[Excel] 既存ファイル "${excelFileName}" (ID: ${existingFile.getId()}) に ${prepared.rows.length} 行を追記して上書きしました。`
         );
       } else {
         const createdExcel = Drive.Files.create(
@@ -88,9 +96,14 @@ const ExcelService = {
           { supportsAllDrives: true }
         );
         console.log(
-          `[Excel] 新規ファイル "${excelFileName}" (ID: ${createdExcel.id}) を作成し、${rows.length} 行を記録しました。`
+          `[Excel] 新規ファイル "${excelFileName}" (ID: ${createdExcel.id}) を作成し、${prepared.rows.length} 行を記録しました。`
         );
       }
+
+      return {
+        appendedCount: prepared.rows.length,
+        duplicateWarningCount: prepared.duplicateWarningCount,
+      };
     } finally {
       if (tempSpreadsheetId) {
         try {
@@ -110,10 +123,125 @@ const ExcelService = {
    * @private
    */
   writeHeaderRow_(sheet) {
+    if (sheet.getMaxColumns() < CONFIG.EXCEL_HEADERS.length) {
+      sheet.insertColumnsAfter(
+        sheet.getMaxColumns(),
+        CONFIG.EXCEL_HEADERS.length - sheet.getMaxColumns()
+      );
+    }
     const headerRange = sheet.getRange(1, 1, 1, CONFIG.EXCEL_HEADERS.length);
     headerRange.setValues([CONFIG.EXCEL_HEADERS]);
     headerRange.setFontWeight('bold');
     sheet.setFrozenRows(1);
+  },
+
+  /**
+   * 既存シート（旧8列構成を含む）の警告列ヘッダーが未設定なら9列目に補完する。
+   * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
+   * @private
+   */
+  ensureWarningHeader_(sheet) {
+    if (sheet.getMaxColumns() < CONFIG.EXCEL_HEADERS.length) {
+      sheet.insertColumnsAfter(
+        sheet.getMaxColumns(),
+        CONFIG.EXCEL_HEADERS.length - sheet.getMaxColumns()
+      );
+    }
+
+    const warningCol = CONFIG.EXCEL_COLUMNS.WARNING + 1;
+    const warningHeader = CONFIG.EXCEL_HEADERS[CONFIG.EXCEL_COLUMNS.WARNING];
+    const headerCell = sheet.getRange(1, warningCol);
+    if (!String(headerCell.getValue() || '').trim()) {
+      headerCell.setValue(warningHeader);
+      headerCell.setFontWeight('bold');
+      console.log(`[Excel] 既存シートにヘッダー列 "${warningHeader}" を補完しました。`);
+    }
+  },
+
+  /**
+   * 既存シートの2行目以降から重複照合キーと先頭一致行番号のマップを収集する。
+   * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
+   * @return {Map<string, number>}
+   * @private
+   */
+  collectExistingDuplicateKeys_(sheet) {
+    const keyMap = new Map();
+    const lastRow = sheet.getLastRow();
+    if (lastRow < 2) {
+      return keyMap;
+    }
+
+    const numCols = CONFIG.EXCEL_COLUMNS.AMOUNT + 1;
+    const values = sheet.getRange(2, 1, lastRow - 1, numCols).getValues();
+    values.forEach((row, index) => {
+      const key = Formatter.buildReceiptDuplicateKey(
+        row[CONFIG.EXCEL_COLUMNS.DATE],
+        row[CONFIG.EXCEL_COLUMNS.COMPANY_NAME],
+        row[CONFIG.EXCEL_COLUMNS.AMOUNT]
+      );
+      if (key && !keyMap.has(key)) {
+        keyMap.set(key, index + 2);
+      }
+    });
+
+    return keyMap;
+  },
+
+  /**
+   * 新規追記行に対して既存行・同一バッチ内行と重複照合し、警告列へ ⚠️ を付与する。
+   * @param {Array<Array<string|number>>} rows
+   * @param {Map<string, number>} existingKeyMap
+   * @return {{rows: Array<Array<string|number>>, duplicateWarningCount: number}}
+   * @private
+   */
+  applyDuplicateWarnings_(rows, existingKeyMap) {
+    const batchKeyMap = new Map();
+    let duplicateWarningCount = 0;
+
+    const outputRows = rows.map((row) => {
+      const outputRow = Array.from({ length: CONFIG.EXCEL_HEADERS.length }, (_, idx) =>
+        row[idx] !== undefined ? row[idx] : ''
+      );
+
+      const dateText = Formatter.normalizeExcelDateCell(outputRow[CONFIG.EXCEL_COLUMNS.DATE]);
+      const companyName = Formatter.sanitizeCompanyName(
+        outputRow[CONFIG.EXCEL_COLUMNS.COMPANY_NAME]
+      );
+      const amount = Formatter.normalizeAmount(outputRow[CONFIG.EXCEL_COLUMNS.AMOUNT]);
+      const fileName = String(outputRow[CONFIG.EXCEL_COLUMNS.FILE_NAME] || '');
+
+      const key = Formatter.buildReceiptDuplicateKey(
+        outputRow[CONFIG.EXCEL_COLUMNS.DATE],
+        outputRow[CONFIG.EXCEL_COLUMNS.COMPANY_NAME],
+        outputRow[CONFIG.EXCEL_COLUMNS.AMOUNT]
+      );
+
+      if (key && existingKeyMap.has(key)) {
+        outputRow[CONFIG.EXCEL_COLUMNS.WARNING] = CONFIG.DUPLICATE_WARNING_MARK;
+        duplicateWarningCount += 1;
+        console.warn(
+          `[ReceiptBatch] 重複の疑い "${fileName}" (${dateText}, ${companyName}, ${amount}円) - 既存Excelの${existingKeyMap.get(key)}行目と一致したため警告マークを付与しました。`
+        );
+      } else if (key && batchKeyMap.has(key)) {
+        outputRow[CONFIG.EXCEL_COLUMNS.WARNING] = CONFIG.DUPLICATE_WARNING_MARK;
+        duplicateWarningCount += 1;
+        console.warn(
+          `[ReceiptBatch] 重複の疑い "${fileName}" (${dateText}, ${companyName}, ${amount}円) - 今回バッチ内の "${batchKeyMap.get(key)}" と一致したため警告マークを付与しました。`
+        );
+      } else {
+        outputRow[CONFIG.EXCEL_COLUMNS.WARNING] = '';
+        if (key) {
+          batchKeyMap.set(key, fileName);
+        }
+      }
+
+      return outputRow;
+    });
+
+    return {
+      rows: outputRows,
+      duplicateWarningCount,
+    };
   },
 
   /**

@@ -105,9 +105,12 @@ const BatchProcessor = {
           mainItems,
           renamed.newFileName,
           recordedAt,
+          '',
         ],
       });
     });
+
+    let duplicateWarningCount = 0;
 
     if (succeededItems.length > 0) {
       if (Date.now() - startTime >= CONFIG.MAX_COMMIT_EXECUTION_MS) {
@@ -119,7 +122,8 @@ const BatchProcessor = {
 
       // 記帳漏れを防ぐため、先に Excel 更新を完了させてからリネーム予定を退避し、順次リネームする
       const rows = succeededItems.map((item) => item.row);
-      ExcelService.appendReceiptRows(folderId, excelFileName, rows);
+      const appendResult = ExcelService.appendReceiptRows(folderId, excelFileName, rows);
+      duplicateWarningCount = appendResult.duplicateWarningCount;
 
       const pendingRenames = Object.assign({}, remainingPendingRenames);
       succeededItems.forEach((item) => {
@@ -149,7 +153,7 @@ const BatchProcessor = {
       state.totalPendingCount - summary.processedCount - skippedPendingCount
     );
     console.log(
-      `[ReceiptBatch] 終了 - 成功: ${summary.succeededCount}件, 失敗: ${summary.errorCount}件, 残り未処理: ${remaining}件`
+      `[ReceiptBatch] 終了 - 成功: ${summary.succeededCount}件, 失敗: ${summary.errorCount}件, 重複警告: ${duplicateWarningCount}件, 残り未処理: ${remaining}件`
     );
   },
 
