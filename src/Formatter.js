@@ -166,6 +166,38 @@ const Formatter = {
   },
 
   /**
+   * Excel/Sheets セルから読み取った日付値（Date型または文字列）を YYYY/MM/DD（不明時は '不明'）に正規化する。
+   * @param {Date|string|number} rawValue
+   * @return {string}
+   */
+  normalizeExcelDateCell(rawValue) {
+    if (rawValue instanceof Date && !Number.isNaN(rawValue.getTime())) {
+      return Utilities.formatDate(rawValue, CONFIG.TIMEZONE, 'yyyy/MM/dd');
+    }
+    return this.formatDateSlash(this.normalizeDateYyyyMmDd(rawValue));
+  },
+
+  /**
+   * レシートの重複判定用照合キー（日付・サニタイズ済み店舗名・税込金額）を生成する。
+   * 3項目すべて不明/0の行は誤検知防止のため空文字を返し、照合対象外とする。
+   * @param {Date|string|number} rawDate
+   * @param {string} rawCompanyName
+   * @param {number|string} rawAmount
+   * @return {string}
+   */
+  buildReceiptDuplicateKey(rawDate, rawCompanyName, rawAmount) {
+    const normalizedDate = this.normalizeExcelDateCell(rawDate);
+    const normalizedCompany = this.sanitizeCompanyName(rawCompanyName);
+    const normalizedAmount = this.normalizeAmount(rawAmount);
+
+    if (normalizedDate === '不明' && normalizedCompany === '不明' && normalizedAmount === 0) {
+      return '';
+    }
+
+    return `${normalizedDate}\t${normalizedCompany}\t${normalizedAmount}`;
+  },
+
+  /**
    * 既存ファイル名と重複しないリネーム後ファイル名を組み立て、追跡セットに登録する。
    * @param {string} dateYyyyMmDd
    * @param {string} companyName

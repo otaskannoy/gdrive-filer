@@ -31,7 +31,20 @@ const CONFIG = {
     '主な品目',
     'ファイル名',
     '記録日時',
+    '警告',
   ],
+  EXCEL_COLUMNS: {
+    DATE: 0,
+    CATEGORY: 1,
+    COMPANY_NAME: 2,
+    AMOUNT: 3,
+    PAYMENT_METHOD: 4,
+    MAIN_ITEMS: 5,
+    FILE_NAME: 6,
+    RECORDED_AT: 7,
+    WARNING: 8,
+  },
+  DUPLICATE_WARNING_MARK: '⚠️',
 
   TIMEZONE: 'Asia/Tokyo',
 
