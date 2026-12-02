@@ -567,3 +567,41 @@
   - **Q-20261202-04**: 本 JST 統一修正 PR（`fix/jst-excel-datetime-timezone`）のレビュー・マージ、`clasp push --force`、および既存の UTC 値が入っている `NOTIFICATION_LAST_RECORDED_AT` をクリア／JST へ同期したうえでの GAS 実機再テスト。
     - ステータス: Open（PR 作成・レビュー待ち）
     - 次アクション: 検証完了後に PR を作成し、レビュー・マージ後に `clasp push --force` と実機再確認を行う。
+
+---
+
+## [Session: 2026-12-02 21:28 JST (Antigravity)] Issue #13 / PR #17 GAS実機動作確認完了（Q-20261202-03・Q-20261202-04クローズ）
+
+- **担当AI**: Antigravity (Gemini系モデル / 正確なビルド・バージョン番号は実行環境から取得できないため記載不可)
+- **議論テーマ**: PR #17（JST 統一修正）マージ後の GAS 実機再テスト完了の記録および `Q-20261202-03`・`Q-20261202-04` クローズ
+- **前提確認**:
+  - `AGENTS.md` 全文、`doc/handover.md`（同期元: `2026-12-02 21:14 JST` セッション）、および `doc/devlog-0001.md` の直近セッション（`2026-12-02 21:14 JST`）を確認した。過去の既記録セクションは `AGENTS.md` と `doc/handover.md` に集約済みのため再読していない。
+  - PR #17 のレビューコメント（Muse）、`gh pr merge`・`clasp push --force` の実行結果、およびユーザーからの実機再テスト確認報告を受領した。
+- **関連コミット**: 未コミット（基準コミット: `ec9fbe6` / PR #17 マージ済み）
+- **変更ファイル**: `doc/devlog-0001.md`, `doc/handover.md`
+
+### 事実・解決記録
+
+- **[FACT-20261202-06]** PR #17 がレビュー（Muse）でマージを妨げる問題なしと評価された後、`main` へマージ（`ec9fbe6`、ブランチ `fix/jst-excel-datetime-timezone` 削除）し、`clasp push --force` により `src/` 配下 9 ファイルを GAS へ反映した。その後、古い UTC 値の `NOTIFICATION_LAST_RECORDED_AT` を削除したうえでの GAS 実機再テストにて、`NOTIFICATION_LAST_RECORDED_AT` が日本時間（JST）で正常に記録されることを確認した（根拠: `gh pr merge`・`clasp push` 出力およびユーザー報告）。
+- **[RESOLVED: Q-20261202-03]** Issue #13（PR #16 マージ）の GAS 反映および JST 統一後の実機動作確認まで完了したため `Q-20261202-03` をクローズする（根拠: `[FACT-20261202-06]`）。
+- **[RESOLVED: Q-20261202-04]** PR #17（JST 統一修正）のレビュー・マージ、`clasp push --force`、および GAS 実機での JST 保存確認が完了したため `Q-20261202-04` をクローズする（根拠: `[FACT-20261202-06]`）。
+- **[OPEN]**
+  - **Q-20261202-05**: 本実機確認完了記録（`doc/devlog-0001.md`, `doc/handover.md`）の `main` へのコミット・`origin/main` プッシュ要否。
+    - ステータス: Open（ユーザー指示待ち）
+    - 次アクション: ユーザーの指示があり次第、本ログ更新をコミット・プッシュする。
+
+---
+
+## [Session: 2026-12-02 21:29 JST (Antigravity)] Issue #13 / PR #17 実機確認完了記録のコミット・プッシュ（Q-20261202-05クローズ）
+
+- **担当AI**: Antigravity (Gemini系モデル / 正確なビルド・バージョン番号は実行環境から取得できないため記載不可)
+- **議論テーマ**: Issue #13 / PR #17 の実機動作確認完了記録の `main` コミット・`origin/main` プッシュおよび `Q-20261202-05` クローズ
+- **前提確認**:
+  - `AGENTS.md` 全文、`doc/handover.md`（同期元: `2026-12-02 21:28 JST` セッション）、および `doc/devlog-0001.md` の直近セッション（`2026-12-02 21:28 JST`）を確認した。過去の既記録セクションは `AGENTS.md` と `doc/handover.md` に集約済みのため再読していない。
+- **関連コミット**: `ec9fbe6` の次コミットとして `main` へ作成し `origin/main` へプッシュ
+- **変更ファイル**: `doc/devlog-0001.md`, `doc/handover.md`
+
+### 事実・解決記録
+
+- **[FACT-20261202-07]** ユーザーより完了記録のコミット・プッシュ承認（`ok`）を受領した（根拠: ユーザー指示）。
+- **[RESOLVED: Q-20261202-05]** `doc/devlog-0001.md`・`doc/handover.md` を `main` へコミットし `origin/main` へプッシュすることで `Q-20261202-05` をクローズする（根拠: `[FACT-20261202-07]`）。現在アクティブな未解決課題は残っていない。
