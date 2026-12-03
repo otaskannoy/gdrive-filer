@@ -16,7 +16,7 @@ const CONFIG = {
 
   // 対象ファイル・リネーム判定
   TARGET_MIME_TYPES: ['application/pdf', 'image/jpeg'],
-  RENAMED_FILE_PATTERN: /^\d{8}-.+-\d+(?:_\d+)?\.(pdf|jpe?g)$/i,
+  RENAMED_FILE_PATTERN: /^\d{8}-[^-]+-\d+(?:-[^-]+)?(?:_\d+)?\.(pdf|jpe?g)$/i,
 
   // Excel (.xlsx) / Googleスプレッドシート仕様
   EXCEL_MIME_TYPE: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

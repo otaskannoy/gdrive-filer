@@ -20,8 +20,13 @@ const GeminiService = {
         description:
           '税込合計金額の整数（円）。請求額・支払総額を対象とし、金額記載のない書類は 0 を返す。',
       },
+      title: {
+        type: 'STRING',
+        description:
+          '書類のタイトル・件名・種別を簡潔な日本語で返す（例: 請求書、電気料金明細書、契約書、住民税通知書など）。不明時は 不明 を返す。',
+      },
     },
-    required: ['date', 'companyName', 'amount'],
+    required: ['date', 'companyName', 'amount', 'title'],
   },
 
   RECEIPT_RESPONSE_SCHEMA: {
@@ -71,6 +76,9 @@ const GeminiService = {
     '3. amount: 税込の合計金額・請求金額を整数（円）で出力してください。',
     '   - 小計や単価ではなく最終的な合計金額・請求金額を優先してください。',
     '   - 案内状・通知書・契約書など金額の記載がない書類は 0 としてください。',
+    '4. title: 書類のタイトル・件名・種別を簡潔に出力してください（例: "請求書", "電気料金のご案内", "契約書", "源泉徴収票", "健康診断結果" など）。',
+    '   - 会社名や日付・金額と重複する情報は極力省き、内容が一目で分かる短い名称（目安15〜20文字以内）にしてください。',
+    '   - 読み取れない場合は "不明" としてください。',
   ].join('\n'),
 
   RECEIPT_PROMPT: [
@@ -98,7 +106,7 @@ const GeminiService = {
    * @param {GoogleAppsScript.Base.Blob} blob
    * @param {string} apiKey
    * @param {string} model
-   * @return {{date: string, companyName: string, amount: number}}
+   * @return {{date: string, companyName: string, amount: number, title: string}}
    */
   analyzeDocument(blob, apiKey, model) {
     return this.callGenerateContent_(
