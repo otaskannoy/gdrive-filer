@@ -31,7 +31,8 @@ const BatchProcessor = {
         analysis,
         oldName,
         mimeType,
-        state.existingLowerNames
+        state.existingLowerNames,
+        true
       );
 
       DriveService.renameFile(file, renamed.newFileName);
@@ -83,7 +84,8 @@ const BatchProcessor = {
         analysis,
         oldName,
         mimeType,
-        state.existingLowerNames
+        state.existingLowerNames,
+        false
       );
 
       const dateSlash = Formatter.formatDateSlash(renamed.dateYyyyMmDd);
@@ -260,20 +262,23 @@ const BatchProcessor = {
    * @param {string} originalName
    * @param {string} mimeType
    * @param {Set<string>} existingLowerNames
+   * @param {boolean=} includeTitle
    * @return {{dateYyyyMmDd: string, companyName: string, amount: number, newFileName: string}}
    * @private
    */
-  buildRenamedMetadata_(analysis, originalName, mimeType, existingLowerNames) {
+  buildRenamedMetadata_(analysis, originalName, mimeType, existingLowerNames, includeTitle) {
     const dateYyyyMmDd = Formatter.normalizeDateYyyyMmDd(analysis.date);
     const companyName = Formatter.sanitizeCompanyName(analysis.companyName);
     const amount = Formatter.normalizeAmount(analysis.amount);
     const extension = Formatter.extractExtension(originalName, mimeType);
+    const title = includeTitle ? Formatter.sanitizeDocumentTitle(analysis.title) : '';
     const newFileName = Formatter.buildUniqueFileName(
       dateYyyyMmDd,
       companyName,
       amount,
       extension,
-      existingLowerNames
+      existingLowerNames,
+      title
     );
 
     return {

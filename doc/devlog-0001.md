@@ -630,3 +630,28 @@
     2. ローカルモック検証で「シート TZ ≠ スクリプト TZ」の異常系を必須化し、変換・型推論の実挙動はモック対象外として切り分ける。
     3. GAS 実機テスト手順に具体的な値の一致条件（Excel 最新行の記録日時とウォーターマークが JST で時分まで一致すること等）を明記する。
 - **[DECISION]** 上記再発防止策 3 点を `AGENTS.md` セクション `4.7 開発・検証上の教訓（GAS / Sheets 境界チェック）` へ恒久ルールとして昇格し、本ログおよび `doc/handover.md` へ記録する（根拠: `[FACT-20261202-08]`）。
+
+---
+
+## [Session: 2026-12-04 08:43 JST (Antigravity)] 書類リネーム形式へのタイトル追加（YYYYMMDD-会社名-金額-タイトル）
+
+- **担当AI**: Antigravity (Gemini系モデル / 正確なビルド・バージョン番号は実行環境から取得できないため記載不可)
+- **議論テーマ**: 書類バッチ（`runDocumentBatch`）のリネーム形式を `YYYYMMDD-会社名-金額-タイトル.拡張子` へ拡張する設計確認および実装
+- **前提確認**:
+  - `AGENTS.md` 全文、`doc/handover.md`（同期元: `2026-12-02 21:33 JST` セッション）、および `doc/devlog-0001.md` の直近セッション（`2026-12-02 21:33 JST`）を確認した。過去の既記録セクションは `AGENTS.md` と `doc/handover.md` に集約済みのため再読していない。
+  - 現行ソース（`src/Config.js`, `src/GeminiService.js`, `src/Formatter.js`, `src/BatchProcessor.js`, `src/DriveService.js`）および `README.md` を確認した。
+- **関連コミット**: `feat/document-rename-title` ブランチで PR 作成予定（基準コミット: `3f42e7e`）
+- **変更ファイル**: `src/Config.js`, `src/GeminiService.js`, `src/Formatter.js`, `src/BatchProcessor.js`, `README.md`, `AGENTS.md`, `doc/devlog-0001.md`, `doc/handover.md`
+
+### 事実・決定・未解決課題
+
+- **[FACT-20261204-01]** ユーザーより「ドキュメントのリネームは、日付、会社名、金額、のあとにタイトルも付けてほしい」との要望を受領し、対象は書類バッチ（`runDocumentBatch`）のみ（レシートバッチ `runReceiptBatch` は現行 `YYYYMMDD-会社名-金額.拡張子` を維持）、既存の旧形式処理済み書類は再リネームせず今後投入される未処理書類から新形式を適用する設計方針の承認を得た（根拠: ユーザー指示および合意）。
+- **[DECISION]** 書類リネームへのタイトル追加として以下を実装した（根拠: `[FACT-20261204-01]`）。
+  1. `src/GeminiService.js`: `DOCUMENT_RESPONSE_SCHEMA` と `DOCUMENT_PROMPT` に `title`（15〜20文字目安の簡潔な書類種別・件名、不明時は `不明`）を追加した（レシート側は無変更）。
+  2. `src/Formatter.js`: 共通サニタイズ `sanitizeFileNameSegment` を切り出して `sanitizeCompanyName`（上限50文字）と `sanitizeDocumentTitle`（上限30文字・不明時 `不明`・長音 `ー` 保持・禁止文字および区切り `-` 除去）を定義し、`buildUniqueFileName` に任意の `title` 引数を追加した。
+  3. `src/BatchProcessor.js`: `buildRenamedMetadata_` に `includeTitle` 引数を追加し、`runDocuments()` のみ `true` を渡して `YYYYMMDD-会社名-金額-タイトル.拡張子` を生成するよう変更した（`runReceipts()` はタイトルなし）。
+  4. `src/Config.js`: `RENAMED_FILE_PATTERN` を `/^\d{8}-[^-]+-\d+(?:-[^-]+)?(?:_\d+)?\.(pdf|jpe?g)$/i` へ更新し、新形式の無限再処理および旧3セグメント形式ファイルの再リネームを防止した。
+- **[OPEN]**
+  - **Q-20261204-01**: 本変更 PR（`feat/document-rename-title`）のレビュー・マージ、`clasp push --force`、および `runDocumentBatch` での GAS 実機テスト確認（新形式 `YYYYMMDD-会社名-金額-タイトル.拡張子` でのリネームおよび既リネーム済み書類が再処理されないことの確認）。
+    - ステータス: Open（PR レビュー待ち）
+    - 次アクション: PR 作成後、レビュー・マージ・`clasp push --force`・実機確認を行う。

@@ -98,23 +98,42 @@ const Formatter = {
   },
 
   /**
-   * 会社名・店舗名をファイル名安全な文字列にサニタイズする。不明時は '不明' を返す。
+   * ファイル名の一部（会社名・書類タイトル等）をファイル名安全な文字列にサニタイズする。不明時は '不明' を返す。
    * 日本語長音記号（ー）は保持し、区切り用の半角ハイフン（-）や禁止記号を除去する。
-   * @param {string} rawName
+   * @param {string} rawText
+   * @param {number} maxLength
    * @return {string}
    */
-  sanitizeCompanyName(rawName) {
-    let cleaned = String(rawName || '')
+  sanitizeFileNameSegment(rawText, maxLength) {
+    let cleaned = String(rawText || '')
       .replace(/\u3000/g, ' ')
       .replace(/[\\/:*?"<>|\p{Cc}-]/gu, '')
       .replace(/\s+/g, ' ')
       .replace(/^[.\s]+|[.\s]+$/g, '');
 
-    if (cleaned.length > 50) {
-      cleaned = cleaned.slice(0, 50).replace(/^[.\s]+|[.\s]+$/g, '');
+    if (cleaned.length > maxLength) {
+      cleaned = cleaned.slice(0, maxLength).replace(/^[.\s]+|[.\s]+$/g, '');
     }
 
     return cleaned || '不明';
+  },
+
+  /**
+   * 会社名・店舗名をファイル名安全な文字列にサニタイズする（最大50文字）。不明時は '不明' を返す。
+   * @param {string} rawName
+   * @return {string}
+   */
+  sanitizeCompanyName(rawName) {
+    return this.sanitizeFileNameSegment(rawName, 50);
+  },
+
+  /**
+   * 書類タイトルをファイル名安全な文字列にサニタイズする（最大30文字）。不明時は '不明' を返す。
+   * @param {string} rawTitle
+   * @return {string}
+   */
+  sanitizeDocumentTitle(rawTitle) {
+    return this.sanitizeFileNameSegment(rawTitle, 30);
   },
 
   /**
@@ -283,10 +302,13 @@ const Formatter = {
    * @param {number} amount
    * @param {string} extension
    * @param {Set<string>} existingLowerNamesSet
+   * @param {string=} title
    * @return {string}
    */
-  buildUniqueFileName(dateYyyyMmDd, companyName, amount, extension, existingLowerNamesSet) {
-    const base = `${dateYyyyMmDd}-${companyName}-${amount}`;
+  buildUniqueFileName(dateYyyyMmDd, companyName, amount, extension, existingLowerNamesSet, title) {
+    const base = title
+      ? `${dateYyyyMmDd}-${companyName}-${amount}-${title}`
+      : `${dateYyyyMmDd}-${companyName}-${amount}`;
     let candidate = `${base}${extension}`;
     let counter = 1;
 
