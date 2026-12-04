@@ -66,20 +66,23 @@ const NotificationService = {
     const warningCount = extracted.items.filter((item) => Boolean(item.warning)).length;
     const todayStr = Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'yyyy-MM-dd');
     const subject = `[gdrive-filer] レシート記帳通知: ${extracted.items.length}件 (${todayStr})`;
+    const folderUrl = DriveService.getFolderUrl(folderId);
 
     const htmlBody = this.buildHtmlBody_(
       extracted.items,
       totalAmount,
       warningCount,
       excelFileName,
-      excelData.fileUrl
+      excelData.fileUrl,
+      folderUrl
     );
     const textBody = this.buildTextBody_(
       extracted.items,
       totalAmount,
       warningCount,
       excelFileName,
-      excelData.fileUrl
+      excelData.fileUrl,
+      folderUrl
     );
 
     try {
@@ -167,22 +170,39 @@ const NotificationService = {
   },
 
   /**
+   * HTTP(S) URLを検証してエスケープ済みHTMLリンクを返す。無効なURL時はラベル文字列のみ返す。
+   * @param {string} url
+   * @param {string} label
+   * @return {string}
+   * @private
+   */
+  buildSafeLinkHtml_(url, label) {
+    const safeLabel = Formatter.escapeHtml(label);
+    const hasHttpUrl = /^https?:\/\//i.test(String(url || ''));
+    if (!hasHttpUrl) {
+      return safeLabel;
+    }
+    const safeUrl = Formatter.escapeHtml(url);
+    return `<a href="${safeUrl}" style="color:#1a73e8;text-decoration:none;">${safeLabel}</a>`;
+  },
+
+  /**
    * HTML形式のメール本文を組み立てる。
    * @param {Array<Object>} items
    * @param {number} totalAmount
    * @param {number} warningCount
    * @param {string} excelFileName
    * @param {string} fileUrl
+   * @param {string} folderUrl
    * @return {string}
    * @private
    */
-  buildHtmlBody_(items, totalAmount, warningCount, excelFileName, fileUrl) {
-    const safeFileName = Formatter.escapeHtml(excelFileName);
-    const hasHttpUrl = /^https?:\/\//i.test(String(fileUrl || ''));
-    const safeUrl = hasHttpUrl ? Formatter.escapeHtml(fileUrl) : '';
-    const fileLinkHtml = safeUrl
-      ? `<a href="${safeUrl}" style="color:#1a73e8;text-decoration:none;">${safeFileName}</a>`
-      : safeFileName;
+  buildHtmlBody_(items, totalAmount, warningCount, excelFileName, fileUrl, folderUrl) {
+    const fileLinkHtml = this.buildSafeLinkHtml_(fileUrl, excelFileName);
+    const hasFolderHttpUrl = /^https?:\/\//i.test(String(folderUrl || ''));
+    const folderLinkSegment = hasFolderHttpUrl
+      ? ` / レシートフォルダ: ${this.buildSafeLinkHtml_(folderUrl, 'Googleドライブで開く')}`
+      : '';
 
     const warningBadgeHtml =
       warningCount > 0
@@ -210,7 +230,8 @@ const NotificationService = {
     return (
       '<div style="font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',sans-serif;color:#1f2937;font-size:14px;line-height:1.5;">' +
       '<h2 style="margin:0 0 12px;font-size:16px;color:#111827;">レシート記帳通知</h2>' +
-      `<p style="margin:0 0 8px;">未通知の記帳明細をお知らせします。記帳先ファイル: ${fileLinkHtml}</p>` +
+      '<p style="margin:0 0 8px;">未通知の記帳明細をお知らせします。</p>' +
+      `<p style="margin:0 0 12px;">記帳先ファイル: ${fileLinkHtml}${folderLinkSegment}</p>` +
       `<p style="margin:0 0 16px;padding:10px 12px;background-color:#f3f4f6;border-radius:6px;">` +
       `<strong>件数:</strong> ${items.length}件 / <strong>合計金額:</strong> ¥${this.formatYen_(totalAmount)}${warningBadgeHtml}` +
       '</p>' +
@@ -240,13 +261,16 @@ const NotificationService = {
    * @param {number} warningCount
    * @param {string} excelFileName
    * @param {string} fileUrl
+   * @param {string} folderUrl
    * @return {string}
    * @private
    */
-  buildTextBody_(items, totalAmount, warningCount, excelFileName, fileUrl) {
+  buildTextBody_(items, totalAmount, warningCount, excelFileName, fileUrl, folderUrl) {
+    const hasFolderHttpUrl = /^https?:\/\//i.test(String(folderUrl || ''));
     const lines = [
       'レシート記帳通知',
       `記帳先ファイル: ${excelFileName}${fileUrl ? ` (${fileUrl})` : ''}`,
+      ...(hasFolderHttpUrl ? [`レシートフォルダ: ${folderUrl}`] : []),
       `件数: ${items.length}件 / 合計金額: ¥${this.formatYen_(totalAmount)}${warningCount > 0 ? ` / 重複の疑い: ${warningCount}件` : ''}`,
       '',
     ];

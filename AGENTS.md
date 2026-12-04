@@ -122,7 +122,7 @@
 - レシートバッチとは独立した通知タスク `runNotificationTask`（`src/NotificationService.js`）として実行し、トリガーはユーザーが GAS エディタから**手動で登録**する（`setupTriggers()` / `clearTriggers()` の自動登録・削除対象には含めない）。
 - `ExcelService.readReceiptRows` で一時スプレッドシート経由（`finally` で確実削除）により `.xlsx` を読み取り、8列目の「記録日時」（`Date` 型・旧 `HH:mm` 形式・新 `yyyy/MM/dd HH:mm:ss` 形式を統一正規化）が `NOTIFICATION_LAST_RECORDED_AT` より後の行を抽出する（初回未設定時は有効行すべてが対象）。
 - `NOTIFICATION_EMAIL` 未設定または未通知明細が 0 件の場合はメールを送信せず、ログ記録のみ行って終了する。
-- 1 件以上ある場合のみ `MailApp.sendEmail` で `警告` 列・合計金額・Excel URL を含む HTML メール（動的文字列は `Formatter.escapeHtml` 適用）を送信し、**送信成功後にのみ**最大記録日時でウォーターマークを更新する（at-least-once）。
+- 1 件以上ある場合のみ `MailApp.sendEmail` で `警告` 列・合計金額・Excel URL・レシートフォルダ URL を含む HTML メール（動的文字列は `Formatter.escapeHtml` 適用）を送信し、**送信成功後にのみ**最大記録日時でウォーターマークを更新する（at-least-once）。
 - セキュリティと権限: `checkConfig()` や実行ログにはメールアドレス本体を出力せず（設定有無のみ表示）、`src/appsscript.json` に `https://www.googleapis.com/auth/script.send_mail` スコープを付与する。
 
 ### 4.7 開発・検証上の教訓（GAS / Sheets 境界チェック）
