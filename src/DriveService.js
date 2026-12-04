@@ -131,6 +131,15 @@ const DriveService = {
   },
 
   /**
+   * 指定フォルダのGoogleドライブURLを取得する。
+   * @param {string} folderId
+   * @return {string}
+   */
+  getFolderUrl(folderId) {
+    return DriveApp.getFolderById(folderId).getUrl();
+  },
+
+  /**
    * 指定フォルダ配下から同名サブフォルダを取得し、存在しない場合は新規作成する。
    * @param {string} parentFolderId
    * @param {string} subfolderName

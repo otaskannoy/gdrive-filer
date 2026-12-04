@@ -672,3 +672,26 @@
 
 - **[FACT-20261204-02]** PR #19 がレビュー（Muse）でブロッカーなしと評価された後、`main` へマージ（`eaeacc8`、ブランチ `feat/document-rename-title` 削除）し、`clasp push --force` により `src/` 配下 9 ファイルを GAS へ反映した。その後、ユーザーより `runDocumentBatch` の実機確認にて期待通り動作した旨の報告を受領した（根拠: `gh pr merge`・`clasp push` 出力およびユーザー報告）。
 - **[RESOLVED: Q-20261204-01]** PR #19 のマージ、`clasp push --force`、および `runDocumentBatch` の GAS 実機動作確認が完了したため `Q-20261204-01` をクローズする（根拠: `[FACT-20261204-02]`）。現在アクティブな未解決課題は残っていない。
+
+---
+
+## [Session: 2026-12-04 09:03 JST (Antigravity)] 通知メールへのレシートフォルダリンク追加
+
+- **担当AI**: Antigravity (Gemini系モデル / 正確なビルド・バージョン番号は実行環境から取得できないため記載不可)
+- **議論テーマ**: 記帳通知メール（HTML・テキスト本文）へのレシートフォルダ URL リンク追加
+- **前提確認**:
+  - `AGENTS.md` 全文、`doc/handover.md`（同期元: `2026-12-04 08:59 JST` セッション）、および `doc/devlog-0001.md` の直近セッション（`2026-12-04 08:59 JST`）を確認した。過去の既記録セクションは `AGENTS.md` と `doc/handover.md` に集約済みのため再読していない。
+  - `src/DriveService.js` および `src/NotificationService.js` の現行実装を確認した。
+- **関連コミット**: `feat/notification-receipt-folder-link` ブランチで PR 作成予定（基準コミット: `4614b3e`）
+- **変更ファイル**: `src/DriveService.js`, `src/NotificationService.js`, `AGENTS.md`, `doc/devlog-0001.md`, `doc/handover.md`
+
+### 事実・決定・未解決課題
+
+- **[FACT-20261204-03]** ユーザーより「メールに、レシートフォルダへのリンクも欲しい。エクセルの記録内容とレシート画像のチェックをしやすくするため」との要望を受領した（根拠: ユーザー指示）。
+- **[DECISION]** 以下を実装した（根拠: `[FACT-20261204-03]`）。
+  1. `src/DriveService.js`: フォルダの Drive URL を取得する `getFolderUrl(folderId)` を追加した。
+  2. `src/NotificationService.js`: 未通知明細が 1 件以上ある場合のみ `DriveService.getFolderUrl(folderId)` を呼び出し、共通リンク生成ヘルパー `buildSafeLinkHtml_`（`^https?:\/\/` 検証＋`Formatter.escapeHtml`）を通して HTML 本文およびプレーンテキスト本文の両方へレシートフォルダへのリンクを追加した。
+- **[OPEN]**
+  - **Q-20261204-02**: 本変更 PR（`feat/notification-receipt-folder-link`）のレビュー・マージ、`clasp push --force`、および通知メール上のレシートフォルダリンク実機確認。
+    - ステータス: Open（PR レビュー待ち）
+    - 次アクション: レビュー・マージ・`clasp push --force` 後に通知メールでリンク動作を確認する。
