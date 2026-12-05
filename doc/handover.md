@@ -2,38 +2,38 @@
 
 > 本ファイルは [AGENTS.md](../AGENTS.md) および `doc/devlog-XXXX.md` を一次資料（正本）とする最新引き継ぎサマリです（ステータス管理を包含）。矛盾がある場合は正本を優先してください。
 
-- **最終更新**: 2026-12-05 09:14 JST
+- **最終更新**: 2026-12-05 10:36 JST
 - **更新AI**: Antigravity (Gemini系モデル / 正確なビルド・バージョン番号は実行環境から取得できないため記載不可)
-- **同期元ログ**: `doc/devlog-0001.md` / `[Session: 2026-12-05 09:14 JST (Antigravity)] Herdr運用ルール設定のコミット・プッシュ（Q-20261205-01クローズ）`
-- **基準コミット**: `a988767` の次コミットとして `origin/main` へプッシュ（対象: `AGENTS.md`, `.gitignore`, `doc/devlog-0001.md`, `doc/handover.md`）
+- **同期元ログ**: `doc/devlog-0001.md` / `[Session: 2026-12-05 10:36 JST (Antigravity)] Herdr小粒度分割ルールの確定反映・コミット（Q-20261205-02クローズ）`
+- **基準コミット**: `db4fa29` の次コミットとして `origin/main` へプッシュ（対象: `AGENTS.md`, `doc/devlog-0001.md`, `doc/handover.md`）
 
 ---
 
 ## 1. 現在の状態
 
-- **開発体制（Herdr 連携）**: `herdr 0.9.5` 上の OpenCode ペイン `implementer1`（`Qwen4-35B-A3B` `-fa auto` / `-c 32768` / 思考オフ）を用いた読み取り専用スモークテスト `SMOKE-001` が完全成功し、`AGENTS.md` 第 5 章へ運用ルールを追加、`.gitignore` へ `.herdr-tmp/` を追加して `origin/main` へ反映済み（`Q-20261205-01` クローズ）。
+- **開発体制（Herdr 連携）**: `SMOKE-001`（読み取り専用）に続き、`implementer1`（OpenCode + `Qwen4-35B-A3B`）で `TASK-001-01` を試行した際の `n_tokens = 18198` Vulkan 停止調査を踏まえ、`-b 1024 -ub 512` 維持既定＋1 セッション 15K 未満（3〜5 メソッド単位分割・チャンクごとの `/new` 切替）と `ETIMEDOUT` 時の `esc` 停止手順を [AGENTS.md](../AGENTS.md) 第 5.2 / 5.3 節へ確定反映済み（`Q-20261205-02` クローズ）。
 - **プロダクト状況**: 重複警告マーク（Issue #14 / PR #15）・記帳明細通知タスク（Issue #13 / PR #16）・JST 統一修正（PR #17）・書類タイトル付きリネーム（PR #19）・通知メールへのレシートフォルダリンク追加（PR #20）のすべてが `main`・GAS（9 ファイル）・実機動作確認まで完了。
-- **バックログ（Open Issues）**: 将来スケール課題の `#5` のみ。
+- **バックログ（Open Issues）**: 将来スケール課題の `#5` のみ（`Formatter.js` テスト基盤の最小骨子整備と `implementer1` 小粒度再評価に着手）。
 
 ---
 
 ## 2. 直近の完了事項・確定決定
 
-- PR #20（通知メールへのレシートフォルダリンク追加）の実機確認完了記録を `a988767` として `origin/main` へ反映し、`Q-20261204-02` をクローズ（ref: `devlog-0001 / FACT-20261204-03, FACT-20261204-04`）。
-- `implementer1`（`Qwen4-35B-A3B`）での `SMOKE-001` 疎通確認を経て、外部モデル（NEON）トークン節約・正確性最優先の Herdr マルチエージェント運用ルールを [AGENTS.md](../AGENTS.md) 第 5 章へ採用・`.gitignore` に `.herdr-tmp/` を追加し、`origin/main` へ反映して `Q-20261205-01` をクローズ（ref: `devlog-0001 / FACT-20261205-01〜03`, `[DECISION]`, `RESOLVED: Q-20261205-01`）。
+- `SMOKE-001` 完了後に `AGENTS.md` 第 5 章へ Herdr マルチエージェント運用ルールを採用し、`db4fa29` として `origin/main` へ反映済み（ref: `devlog-0001 / FACT-20261205-01〜03`, `RESOLVED: Q-20261205-01`）。
+- `TASK-001-01` の調査・確定方針を受け、`AGENTS.md` 第 5.2 節（15K 未満目安・3〜5 メソッド単位分割・`/new` 切替・`-b 1024 -ub 512` 維持既定と `-ub 256/128` 効果未検証明記）および第 5.3 節第 4 項（`--source visible` 確認・`ETIMEDOUT` リトライ時の `esc` 停止手順）を更新して `origin/main` へ反映し、`Q-20261205-02` をクローズ（ref: `devlog-0001 / FACT-20261205-04〜07`, `RESOLVED: Q-20261205-02`）。
 
 ---
 
 ## 3. 未解決課題一覧（Active Open Questions）
 
-現在、アクティブな未解決課題はありません（`Q-20261205-01` はクローズ済み）。
+現在、アクティブな未解決課題はありません（`Q-20261205-02` はクローズ済み）。
 
 ---
 
 ## 4. 次に担当するLLMが最初に着手すべきこと
 
-1. 追加改修を `implementer1` と進める場合は、[AGENTS.md](../AGENTS.md) 第 5 章（特に 1〜2 ファイル単位の依頼分割・タスクごとの OpenCode セッション新規切替・作業ツリー外一時記録の隔離・`reviewer` による独立差分確認と共有ログ更新）および第 4 章（`npm run format:check`, `npm run lint`, `python3 -B scripts/check_devlog.py`, 人間による `clasp push --force` と実機確認）に従う。
-2. 新たな未確定事項が生じた場合は `doc/devlog-XXXX.md` に `Q-YYYYMMDD-##` 形式で起票し、解決時に `[RESOLVED: Q-...]` とあわせて本ファイルの第 3 節を更新する。
+1. `implementer1` へ実装・テスト追記を委譲する場合は、`/new` でセッションを初期化したうえで、[AGENTS.md](../AGENTS.md) 第 5 章（特に 15K 未満・3〜5 メソッド単位への小粒度分割・作業ツリー外一時退避）に従って依頼する。
+2. 変更完了時は第 4 章の検証（`npm run format:check`, `npm run lint`, `python3 -B scripts/check_devlog.py`）を実施する。
 
 ---
 

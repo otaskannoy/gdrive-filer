@@ -152,9 +152,10 @@
 
 ### 5.2 ローカル LLM（`implementer1`）向け設計・タイムアウト基準
 - **直列実行（`--parallel 1`）**: 未解決の依頼は同時に 1 件のみ送信する。
-- **コンテキスト管理（`-c 32768` / 自動要約約 24K 回避）**:
-  - 1 回の依頼は **1〜2 ファイル変更・単一目的** に分割し、`doc/devlog-0001.md` 全体などの長大ファイルは読ませず必要仕様と対象ファイルを依頼文に絞って渡す。
-  - `SMOKE-001` 実測で読み取り 1 往復終了時に OpenCode コンテキストが `12.5K (38%)` に達したため、独立した次タスクへ進む際は OpenCode セッションを新規切替（`/new` 等）する。
+- **コンテキスト管理・小粒度分割基準（`-c 32768` / 安全圏 15K 未満）**:
+  - OpenCode コンテキストは **15K トークン未満** を実用安全圏の目安とする（`SMOKE-001` は `12.5K` で 9 分 12 秒・100% 正確に完了）。
+  - 1 回の依頼は「1〜2 ファイル変更・単一目的」に加え、**読込総量と生成量も小さく抑える**（`TASK-001-01` 実測では、500 行超の複数ファイル読込＋全 14 メソッド一括テスト新規作成で Compaction が発動し、再読込時の `n_tokens = 18198`・`-b 1024 -ub 512` 条件で `ggml_vulkan: device lost on Vulkan0` / `ErrorDeviceLost` による `llama-server` 停止が発生した）。長大ファイル（`doc/devlog-0001.md` 全体など）や複数大ファイルの同時読込＋全面新規実装は避け、3〜5 メソッド単位の追記や局所修正へ分割し、独立チャンクごとに `/new` で OpenCode セッションを切り替える。
+  - （サーバー側補足）起動設定は `-b 1024 -ub 512` 維持を既定とし、15K 未満のタスク分割で制御する（`-ub 256`〜`128` 変更による 18K 帯 `ErrorDeviceLost` 回避効果は未検証）。
 - **待機タイムアウトと再ロード**:
   - 正確性最優先・遅さ許容方針に基づき、`herdr agent prompt ... --wait --timeout <ms>` の待機上限は読み取り系 **15 分（`900000ms`）**、編集・検証系 **30〜40 分（`1800000`〜`2400000ms`）** を基準とし、`--sleep-idle-seconds 1800`（30 分無通信解放）後の初回はモデル再ロード時間も考慮する。
 
@@ -162,4 +163,4 @@
 1. **開始・送信前照合**: 対象 Git 作業ツリー・ブランチ・開始コミット・未コミット差分を確認し、`herdr agent get implementer1` で接続先・`pane_id`・`foreground_cwd`・`agent_status`（`idle` または `done` のみ送信可）・`completion_seq` を記録・照合する。
 2. **作業ツリー外への隔離**: 依頼文、送信状態記録、標準出力／標準エラーログ、結果・締め退避用の一時記録は Git 作業ツリー外（`/tmp/gdrive-filer-herdr/`）または `.gitignore` 済みの `.herdr-tmp/` に保存し、未追跡ファイルとして差分へ混入させない。
 3. **送信・待機・回答回収**: `herdr agent prompt implementer1 ... --wait --timeout <ms>` 完了後、`herdr agent get implementer1` で `pane_id` 一致と `completion_seq` 前進を確認し、`herdr agent read implementer1 --source recent-unwrapped --lines 120` で先頭 3 行と回答本文を一意に回収する。
-4. **異常時の保留**: `blocked` / `unknown` / `agent_prompt_stalled` / `timeout` / `pane_id` 変化が起きた場合は再送せず、送信試行記録とペイン画面を照合して待機または人間へ引き継ぐ。
+4. **異常時の保留**: `blocked` / `unknown` / `agent_prompt_stalled` / `timeout` / `pane_id` 変化が起きた場合は再送せず、送信試行記録とペイン画面（待機中は `--source visible`）を照合して待機または人間へ引き継ぐ。`llama-server` 停止等により OpenCode が `ETIMEDOUT` リトライループに入った場合は `herdr agent send-keys implementer1 esc` でリトライを停止し、作業ツリー未変更を確認して人間へ報告する。

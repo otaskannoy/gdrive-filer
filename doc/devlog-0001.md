@@ -752,3 +752,46 @@
 
 - **[FACT-20261205-03]** ユーザーより Herdr 運用ルール設定および記録のコミット・プッシュ承認（`ok`）を受領した（根拠: ユーザー指示）。
 - **[RESOLVED: Q-20261205-01]** `AGENTS.md`, `.gitignore`, `doc/devlog-0001.md`, `doc/handover.md` を `main` へコミットし `origin/main` へプッシュすることで `Q-20261205-01` をクローズする（根拠: `[FACT-20261205-03]`）。現在アクティブな未解決課題は残っていない。
+
+---
+
+## [Session: 2026-12-05 10:28 JST (Antigravity)] implementer1実装試験（TASK-001-01）のVulkan停止調査と小粒度分割ルールの昇格
+
+- **担当AI**: Antigravity (Gemini系モデル / 正確なビルド・バージョン番号は実行環境から取得できないため記載不可)
+- **議論テーマ**: `implementer1`（OpenCode + `Qwen4-35B-A3B`）での `Formatter.js` テスト基盤一括実装試験（`TASK-001-01`）における Vulkan 停止原因の特定、リトライ停止、および小粒度分割ルールの `AGENTS.md` 昇格
+- **前提確認**:
+  - `AGENTS.md` 全文、`doc/handover.md`（同期元: `2026-12-05 09:14 JST` セッション）、および `doc/devlog-0001.md` の直近セッション（`2026-12-05 09:14 JST`）を確認した。過去の既記録セクションは `AGENTS.md` と `doc/handover.md` に集約済みのため再読していない。
+  - `herdr agent get` / `herdr agent wait` / `herdr agent read` / `herdr agent send-keys` による `implementer1` 実状態、ユーザー提供の `llama-server` 停止ログ、サーバー起動設定、および `git status` を確認した。
+- **関連コミット**: 未コミット（基準コミット: `db4fa29`）
+- **変更ファイル**: `AGENTS.md`, `doc/devlog-0001.md`, `doc/handover.md`
+
+### 事実・決定・未解決課題
+
+- **[FACT-20261205-04]** `implementer1`（OpenCode + `Qwen4-35B-A3B`、`-fa auto`、`-c 32768`、思考オフ、`--parallel 1`）に対し `TASK-001-01`（照合番号 `A1`: `package.json` の `scripts.test` 更新および `Formatter.js` 全 14 メソッド一括ユニットテスト `tests/formatter.test.js` 新規作成）を依頼したところ、30 分待機タイムアウト時点で OpenCode の `Compaction` が発生しており（`13.8K (42%)`）、その後の追加 15 分待機（`herdr agent wait implementer1 --timeout 900000`）もタイムアウトとなった。画面出力を確認したところ `ETIMEDOUT: Unable to connect` のリトライループに入っており、`git status --short` は空でリポジトリ内の変更は発生していなかった（根拠: `herdr` コマンド実行結果・画面表示および `git status`）。
+- **[FACT-20261205-05]** ユーザー提供の `llama-server` ログにより、Compaction 後の再読込で入力トークンが `n_tokens = 18198` に達した際（1024 トークンあたり約 38〜42 秒）、`-c 32768 -b 1024 -ub 512` 条件の `Vulkan0` 処理中に `ggml_vulkan: device lost on Vulkan0`（`vk::Device::getFenceStatus: ErrorDeviceLost`）が発生し、`llama-server` が停止していたことを確認した（根拠: ユーザー提供 `llama-server` ログおよびサーバー起動設定スクリプト）。
+- **[FACT-20261205-06]** ユーザー指示（選択肢 3: リトライ停止と知見反映のみ先行）に従い、`herdr agent send-keys implementer1 esc` を実行してリトライを中断し、`herdr agent get implementer1` にて `agent_status: "idle"`・`completion_seq: 300` への復帰と `git status` クリーンを確認した（根拠: `herdr` 実行結果および `git status`）。
+- **[DECISION]** `[FACT-20261205-04]`〜`[FACT-20261205-06]` に基づき、以下を `AGENTS.md` へ昇格した（根拠: `[FACT-20261205-04]`, `[FACT-20261205-05]`, `[FACT-20261205-06]`）。
+  1. `AGENTS.md` 第 5.2 節（コンテキスト管理・小粒度分割基準）: OpenCode コンテキスト **15K トークン未満** を実用安全圏の目安とし、「1〜2 ファイル変更・単一目的」に加えて読込総量・生成量を抑える方針（長大ファイル／複数大ファイルの同時読込と全面新規作成を避け、3〜5 メソッド単位の追記・局所修正へ分割し、チャンクごとに `/new` 切替）と、必要時の人間側 `-ub 512` → `256`〜`128` 調整補足を明記した。
+  2. `AGENTS.md` 第 5.3 節第 4 項: 待機中の画面確認に `--source visible` を使う点、および `llama-server` 停止等による `ETIMEDOUT` リトライループ時は `herdr agent send-keys implementer1 esc` で停止して作業ツリー未変更を確認し人間へ報告する手順を明記した。
+- **[OPEN]**
+  - **Q-20261205-02**: 今回のルール更新・調査記録（`AGENTS.md`, `doc/devlog-0001.md`, `doc/handover.md`）のコミット・プッシュ要否、および `llama-server` 再起動後に `implementer1` を小粒度タスク（骨子作成後の 3〜5 メソッド追記等）で再評価するかの方針確認。
+    - ステータス: Open（ユーザー指示待ち）
+    - 次アクション: ユーザーへ記録完了と検証結果を報告し、コミット・プッシュ要否および次アクションを確認する。
+
+---
+
+## [Session: 2026-12-05 10:36 JST (Antigravity)] Herdr小粒度分割ルールの確定反映・コミット（Q-20261205-02クローズ）
+
+- **担当AI**: Antigravity (Gemini系モデル / 正確なビルド・バージョン番号は実行環境から取得できないため記載不可)
+- **議論テーマ**: `-b 1024 -ub 512` 維持方針の `AGENTS.md` 整合反映、ルール更新の `main` コミット＆プッシュ、および `Q-20261205-02` クローズ
+- **前提確認**:
+  - `AGENTS.md` 全文、`doc/handover.md`（同期元: `2026-12-05 10:28 JST` セッション）、および `doc/devlog-0001.md` の直近セッション（`2026-12-05 10:28 JST`）を確認した。過去の既記録セクションは `AGENTS.md` と `doc/handover.md` に集約済みのため再読していない。
+  - ナレッジ側ベンチマーク記録の該当知見（`-c 49152` 追試時の `n_tokens = 18011` 停止および `-b 1024 -ub 512` の prefill 効率）とユーザー指示を確認した。
+- **関連コミット**: `db4fa29` の次コミットとして `main` へ作成し `origin/main` へプッシュ
+- **変更ファイル**: `AGENTS.md`, `doc/devlog-0001.md`, `doc/handover.md`
+
+### 事実・決定・解決記録
+
+- **[FACT-20261205-07]** ユーザーより、起動設定は `-b 1024 -ub 512` のまま維持し（`-ub 256`/`-ub 128` 変更による 18K 帯 `ErrorDeviceLost` 回避効果は未検証）、15K 未満の小粒度タスク分割運用を確定とする共有、ならびに本ルール更新（`AGENTS.md`, `doc/devlog-0001.md`, `doc/handover.md`）を `main` へコミット・プッシュした上で、`reviewer` 側でテスト基盤骨子を作成し `implementer1` へ 3〜4 メソッド追記を委譲する小粒度再評価（選択肢 2）を進める指示を受領した（根拠: ユーザー指示およびナレッジ側記録との照合）。
+- **[DECISION]** `AGENTS.md` 第 5.2 節の `-ub` 補足を `-b 1024 -ub 512` 維持既定・効果未検証の表現へ整合させたうえで、3 ファイル（`AGENTS.md`, `doc/devlog-0001.md`, `doc/handover.md`）を `main` へコミット・プッシュする（根拠: `[FACT-20261205-07]`）。
+- **[RESOLVED: Q-20261205-02]** コミット・プッシュ方針および `implementer1` 小粒度再評価方針が確定し、`main` へ反映するため `Q-20261205-02` をクローズする（根拠: `[FACT-20261205-07]`）。現在アクティブな未解決課題は残っていない。
