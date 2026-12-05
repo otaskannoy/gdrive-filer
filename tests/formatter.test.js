@@ -83,3 +83,109 @@ describe('Formatter.extractExtension', () => {
     assert.equal(Formatter.extractExtension('', 'image/jpeg'), '.jpg');
   });
 });
+
+describe('Formatter.toHalfWidthDigits', () => {
+  const { Formatter } = loadFormatter();
+
+  it('全角数字を半角数字に変換する', () => {
+    assert.equal(Formatter.toHalfWidthDigits('０１２３４５６７８９'), '0123456789');
+  });
+
+  it('英字・記号・漢字が混在していても半角数字のみ変換する', () => {
+    assert.equal(Formatter.toHalfWidthDigits('ＡＢＣ１２３＃！'), 'ＡＢＣ123＃！');
+  });
+
+  it('null / undefined / 空文字列は空文字列を返す', () => {
+    assert.equal(Formatter.toHalfWidthDigits(null), '');
+    assert.equal(Formatter.toHalfWidthDigits(undefined), '');
+    assert.equal(Formatter.toHalfWidthDigits(''), '');
+  });
+});
+
+describe('Formatter.normalizeDateYyyyMmDd', () => {
+  const { Formatter } = loadFormatter();
+
+  it('コンパクト形式 (YYYYMMDD) をそのまま返す', () => {
+    assert.equal(Formatter.normalizeDateYyyyMmDd('20261205'), '20261205');
+  });
+
+  it('区切り文字付き (YYYY/M/D) を正規化する', () => {
+    assert.equal(Formatter.normalizeDateYyyyMmDd('2026/1/5'), '20260105');
+  });
+
+  it('全角数字の年月日を8桁に正規化する', () => {
+    assert.equal(Formatter.normalizeDateYyyyMmDd('２０２６年１２月５日'), '20261205');
+  });
+
+  it('うるう年 (2/29) は有効として扱う', () => {
+    assert.equal(Formatter.normalizeDateYyyyMmDd('20240229'), '20240229');
+  });
+
+  it('非うるう年の 2/29 は無効として 00000000 を返す', () => {
+    assert.equal(Formatter.normalizeDateYyyyMmDd('20230229'), '00000000');
+  });
+
+  it('範囲外の日付・不正値は 00000000 を返す', () => {
+    assert.equal(Formatter.normalizeDateYyyyMmDd('18991231'), '00000000'); // year < 1900
+    assert.equal(Formatter.normalizeDateYyyyMmDd('21010101'), '00000000'); // year > 2100
+    assert.equal(Formatter.normalizeDateYyyyMmDd('20261301'), '00000000'); // month > 12
+    assert.equal(Formatter.normalizeDateYyyyMmDd('20261232'), '00000000'); // day > 31
+    assert.equal(Formatter.normalizeDateYyyyMmDd('00000000'), '00000000');
+    assert.equal(Formatter.normalizeDateYyyyMmDd(''), '00000000');
+    assert.equal(Formatter.normalizeDateYyyyMmDd('invalid'), '00000000');
+  });
+});
+
+describe('Formatter.formatDateSlash', () => {
+  const { Formatter } = loadFormatter();
+
+  it('YYYYMMDD を YYYY/MM/DD 形式に変換する', () => {
+    assert.equal(Formatter.formatDateSlash('20261205'), '2026/12/05');
+  });
+
+  it('不正な日付は「不明」を返す', () => {
+    assert.equal(Formatter.formatDateSlash('00000000'), '不明');
+    assert.equal(Formatter.formatDateSlash(''), '不明');
+    assert.equal(Formatter.formatDateSlash('invalid'), '不明');
+  });
+});
+
+describe('Formatter.sanitizeCompanyName / sanitizeDocumentTitle', () => {
+  const { Formatter } = loadFormatter();
+
+  it('禁止文字とハイフンを除去する', () => {
+    assert.equal(Formatter.sanitizeCompanyName('A\\B/C:D*E?F"G<H>I|J-K'), 'ABCDEFGHIJK');
+  });
+
+  it('長音記号 (U+30FC) は保持する', () => {
+    assert.equal(Formatter.sanitizeCompanyName('コーヒー'), 'コーヒー');
+  });
+
+  it('会社名は最大50文字に切り詰め、末尾のドット・空白を除去する', () => {
+    const longName = 'あ'.repeat(60);
+    const result = Formatter.sanitizeCompanyName(longName);
+    assert.equal(result.length, 50);
+
+    const withTrailingDot = 'テスト会社...';
+    assert.equal(Formatter.sanitizeCompanyName(withTrailingDot), 'テスト会社');
+  });
+
+  it('書類タイトルは最大30文字に切り詰め、末尾のドット・空白を除去する', () => {
+    const longTitle = '請'.repeat(40);
+    const result = Formatter.sanitizeDocumentTitle(longTitle);
+    assert.equal(result.length, 30);
+
+    const withTrailingSpace = '請求書   ';
+    assert.equal(Formatter.sanitizeDocumentTitle(withTrailingSpace), '請求書');
+  });
+
+  it('空文字列・null・禁止文字のみの場合は「不明」を返す', () => {
+    assert.equal(Formatter.sanitizeCompanyName(''), '不明');
+    assert.equal(Formatter.sanitizeCompanyName(null), '不明');
+    assert.equal(Formatter.sanitizeCompanyName('---'), '不明');
+
+    assert.equal(Formatter.sanitizeDocumentTitle(''), '不明');
+    assert.equal(Formatter.sanitizeDocumentTitle(null), '不明');
+    assert.equal(Formatter.sanitizeDocumentTitle('///'), '不明');
+  });
+});
