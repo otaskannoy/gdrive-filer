@@ -1022,3 +1022,28 @@
 
 - **[FACT-20261205-28]** ユーザー指示「lint は tests/ も対象にして」に基づき、`eslint.config.mjs` に `tests/**/*.js` 向け設定（`ecmaVersion: 2022`、`sourceType: 'commonjs'`、`globals.node`）を追加し、`package.json` の `lint` を `eslint src/ tests/` に変更した。`npm run lint` 終了コード 0、`npm run format:check` OK、`npm test` 46/46 pass を確認した。また一時ファイル `tests/zz_lintprobe.test.js`（未使用変数・未定義関数を含む）で `no-unused-vars` / `no-undef` が検出されることを確認した後、同ファイルを削除した（根拠: ユーザー明示指示、各コマンド結果、`git status`）。
 - **[RESOLVED]** `17:50 JST` セッションの `[PROPOSAL]`（`eslint.config.mjs` への `tests/**/*.js` 設定追加）は上記のとおり実施済み（根拠: `[FACT-20261205-28]`）。
+
+---
+
+## [Session: 2026-12-05 20:01 JST (Claude Code)] Ryzen 7 PC（CUDA）バックエンドでの TASK-002-01 再試験（attempt 6）完走
+
+- **担当AI**: Claude Code (Claude Opus 5.5 / モデルID `claude-opus-5-5`)
+- **議論テーマ**: `implementer1` の接続先を Ryzen 7 PC の CUDA 版 `llama-server` に切り替えた状態で、条件 A・B と同一の `TASK-002-01`（照合番号 `B1`）を実施した結果と成果物レビュー
+- **前提確認**:
+  - `AGENTS.md` 全文（第 5.2 節は `18:01 JST` 改訂版）、`doc/handover.md`（同期元: `2026-12-05 18:05 JST` セッション）、`doc/devlog-0001.md` の `17:19`〜`18:05 JST` セッションを確認した。それ以前のセクションは `AGENTS.md` と `doc/handover.md` に集約済みのため再読していない。
+  - OpenCode のプロバイダ設定（`~/.config/opencode/opencode.json` の `llama-ryzen` 定義。接続先アドレスは記載しない）、Ryzen 側 `llama-server` の `/health`・`/props`・`/slots`、`herdr` 出力、送信・待機記録、`git diff`、独立検証コマンドの結果を確認した。Ryzen 側の起動オプション（`-b` / `-ub` / `-fa`）、GPU 型番、CUDA・ドライバ版、サーバーログ原文は確認できていない（`/props` に `n_batch` / `n_ubatch` が含まれず、ログはユーザー側でのみ閲覧可能なため）。reviewer セッションは試験中に再起動したが、待機記録はファイルに残っていた。
+- **関連コミット**: `exp/task-002-01-rerun` ブランチ `9e52082`（成果物の保存のみ、`main` へは取り込まない）。本記録は未コミット（基準コミット: `82a0e51`）
+- **変更ファイル**: `doc/devlog-0001.md`, `doc/handover.md`（`tests/formatter.test.js` は実験ブランチ側）
+
+### 事実・提案・未解決課題
+
+- **[FACT-20261205-29]** ユーザーより「implementer1 には Ryzen7PC の Qwen4 が動いています。CUDA なので安定しているようです。同じ試験を試してください」との指示を受けた。OpenCode のモデル表示は `Qwen4-35B-A3B (Ryzen)`、Ryzen 側 `/props` は `build_info: b12977-1579b0254`（Vulkan 側と同一ビルド）、モデル `Qwen4-35B-A3B-UD-Q4_K_M`、`n_ctx` 32768、スロット 1 だった。ペイン `w2:p2` の名前が外れていたため `implementer1` へ復旧し、`exp/task-002-01-rerun`（`e482446`、clean）で `/new` 後に同一依頼文を `2026-12-05 19:29:02 JST` に送信した（根拠: ユーザー指示、OpenCode 設定、`/props`、`herdr` 出力）。
+- **[FACT-20261205-30]** タスクは `ErrorDeviceLost` 等の停止なく完走し、`20:00:24 JST` に `agent_status: done`（`completion_seq` 479 → 487）となった。OpenCode 表示は `31m 21s · 16.7 tok/s`、コンテキスト `16.3K (50%)` で、条件 A・B で停止したサーバー側 `n_tokens`（12,074 / 14,970）に相当する領域を越えたと推定される（サーバー側の最終 `n_tokens` は未取得のため推定）。応答には `状態: 完了` / `照合番号: B1` の行があったが、`回答ID` 行は画面出力上で確認できなかった（OpenCode の表示上の欠落か出力漏れかは確認していない）（根拠: 待機記録、`herdr agent read` 出力）。
+- **[FACT-20261205-31]** 成果物は `tests/formatter.test.js` への追記 77 行（4 グループ・11 テスト）のみで、指定 4 グループの仕様（全角数字・漢字混在、うるう年、範囲外年、`2026125` → 不明、禁止文字除去と `ー` 保持、50/30 文字制限、末尾トリム、不明）を網羅していた。独立検証では `npm test` 16/16 pass、`npm run lint` 終了コード 0 だったが、`npx prettier --check tests/formatter.test.js` は整形違反（1 行 100 文字超）となった。同ブランチの `format:check` は `tests/` を対象としない旧設定のため、実装担当の「format:check OK」の報告自体は事実どおりである。また実装担当は「新規 12 件」と報告したが、実際は 11 件だった（根拠: `git diff`、各コマンド結果）。
+- **[FACT-20261205-32]** `implementer1` の完了後も、Ryzen 側 `/slots` ではプロンプト 17,568 トークンのリクエストが処理中で、サーバーは停止していなかった。このリクエストの送信元は特定していない（根拠: `/slots` の出力）。
+- **[PROPOSAL]** 根拠: `[FACT-20261205-29]`〜`[FACT-20261205-32]`。同一ビルド・同一モデル・同一依頼で、Vulkan 構成では 3 回とも停止し、CUDA 構成では 1 回で完走したため、`ErrorDeviceLost` は Vulkan バックエンド（または当該 GPU・ドライバ）側の問題である可能性が高い。ただし完走は 1 回のみであり、Ryzen 側の起動オプションとハードウェア情報も未確認のため、`AGENTS.md` 第 5.2 節への「CUDA 構成なら編集系委譲を再開できる」旨の昇格は、複数回の完走確認と構成情報の記録を待って判断する（要検証）。成果物は `main` が全 14 メソッド網羅済みのため取り込まず、実験ブランチに保存のみとする。
+- **[OPEN]**
+  - **Q-20261205-08**: Ryzen 7 PC（CUDA）構成の `AGENTS.md` への反映可否。
+    - ステータス: Open（構成情報の記録と再現確認待ち）
+    - 次アクション: ユーザーから Ryzen 側の起動オプション（`-b` / `-ub` / `-fa`）、GPU 型番、CUDA・ドライバ版、サーバーログ（prefill 速度と最終 `n_tokens`）を受領し、記録する。必要に応じて小タスクで再現を確認する。
+  - `Q-20261205-05` / `Q-20261205-07`: 変更なし。
