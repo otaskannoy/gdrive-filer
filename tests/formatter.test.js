@@ -83,3 +83,80 @@ describe('Formatter.extractExtension', () => {
     assert.equal(Formatter.extractExtension('', 'image/jpeg'), '.jpg');
   });
 });
+
+describe('Formatter.toHalfWidthDigits', () => {
+  it('全角数字を半角数字に変換する', () => {
+    assert.equal(Formatter.toHalfWidthDigits('０１２３４５６７８９'), '0123456789');
+  });
+
+  it('英字・記号・全角漢字が混在していても半角数字のみ変換する', () => {
+    assert.equal(Formatter.toHalfWidthDigits('ＡＢＣ123!@#漢字４５６'), 'ＡＢＣ123!@#漢字456');
+  });
+
+  it('null / undefined / 空文字は空文字を返す', () => {
+    assert.equal(Formatter.toHalfWidthDigits(null), '');
+    assert.equal(Formatter.toHalfWidthDigits(undefined), '');
+    assert.equal(Formatter.toHalfWidthDigits(''), '');
+  });
+});
+
+describe('Formatter.normalizeDateYyyyMmDd', () => {
+  it('8桁・スラッシュ区切り・全角年月日を8桁に正規化する', () => {
+    assert.equal(Formatter.normalizeDateYyyyMmDd('20261205'), '20261205');
+    assert.equal(Formatter.normalizeDateYyyyMmDd('2026/1/5'), '20260105');
+    assert.equal(Formatter.normalizeDateYyyyMmDd('２０２６年２月３日'), '20260203');
+  });
+
+  it('うるう年は有効、平年の2月29日は00000000を返す', () => {
+    assert.equal(Formatter.normalizeDateYyyyMmDd('20240229'), '20240229');
+    assert.equal(Formatter.normalizeDateYyyyMmDd('20230229'), '00000000');
+  });
+
+  it('範囲外年・00000000・空文字・不正文字列は00000000を返す', () => {
+    assert.equal(Formatter.normalizeDateYyyyMmDd('18991231'), '00000000');
+    assert.equal(Formatter.normalizeDateYyyyMmDd('21010101'), '00000000');
+    assert.equal(Formatter.normalizeDateYyyyMmDd('00000000'), '00000000');
+    assert.equal(Formatter.normalizeDateYyyyMmDd(''), '00000000');
+    assert.equal(Formatter.normalizeDateYyyyMmDd('不正文字列'), '00000000');
+  });
+});
+
+describe('Formatter.formatDateSlash', () => {
+  it('YYYYMMDD を YYYY/MM/DD に変換する', () => {
+    assert.equal(Formatter.formatDateSlash('20261205'), '2026/12/05');
+  });
+
+  it('00000000・空文字・不正文字列は「不明」を返す', () => {
+    assert.equal(Formatter.formatDateSlash('00000000'), '不明');
+    assert.equal(Formatter.formatDateSlash(''), '不明');
+    assert.equal(Formatter.formatDateSlash('2026125'), '不明');
+  });
+});
+
+describe('Formatter.sanitizeCompanyName / Formatter.sanitizeDocumentTitle', () => {
+  it('ファイル名禁止文字と半角ハイフンを除去し、長音記号は保持する', () => {
+    assert.equal(Formatter.sanitizeCompanyName('ア<バ>コ:ト\\ス*タ?ー"ト|'), 'アバコトスタート');
+    assert.equal(Formatter.sanitizeCompanyName('スーパーマーケット-コーヒー-'), 'スーパーマーケットコーヒー');
+    assert.equal(Formatter.sanitizeDocumentTitle('コーヒー明細書-2026'), 'コーヒー明細書2026');
+  });
+
+  it('最大文字数制限と末尾ドット・空白のトリムを行う', () => {
+    const longCompanyName = 'ア'.repeat(60);
+    assert.equal(Formatter.sanitizeCompanyName(longCompanyName).length, 50);
+    assert.equal(Formatter.sanitizeCompanyName('会社名   '), '会社名');
+    assert.equal(Formatter.sanitizeCompanyName('会社名...'), '会社名');
+
+    const longTitle = '明'.repeat(40);
+    assert.equal(Formatter.sanitizeDocumentTitle(longTitle).length, 30);
+    assert.equal(Formatter.sanitizeDocumentTitle('住民票 . '), '住民票');
+  });
+
+  it('空文字 / null / 禁止文字のみの場合は「不明」を返す', () => {
+    assert.equal(Formatter.sanitizeCompanyName(''), '不明');
+    assert.equal(Formatter.sanitizeCompanyName(null), '不明');
+    assert.equal(Formatter.sanitizeCompanyName('\\/:*?"<>|-'), '不明');
+    assert.equal(Formatter.sanitizeDocumentTitle(''), '不明');
+    assert.equal(Formatter.sanitizeDocumentTitle(undefined), '不明');
+    assert.equal(Formatter.sanitizeDocumentTitle('---'), '不明');
+  });
+});
