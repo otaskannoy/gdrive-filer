@@ -942,3 +942,25 @@
     - ステータス: Open
     - 次アクション: `implementer1` 再開時に、OpenCode のプロバイダ設定と同一サーバーを使う他ペインのリクエストを確認する。
   - **Q-20261205-05**: 変更なし。
+
+---
+
+## [Session: 2026-12-05 17:50 JST (Claude Code)] Formatter.js 残り8メソッドのユニットテストを reviewer 側で完成（Q-20261205-04クローズ）
+
+- **担当AI**: Claude Code (Claude Opus 5.5 / モデルID `claude-opus-5-5`)
+- **議論テーマ**: `implementer1` 試験打ち切りに伴う `feat/formatter-unit-tests` の残りテスト実装、前回レビューの軽微指摘の解消、`format` 対象への `tests/` 追加
+- **前提確認**:
+  - `AGENTS.md` 全文、`doc/handover.md`（同期元: `2026-12-05 17:47 JST` セッション）、`doc/devlog-0001.md` の `2026-12-05 17:47 JST` セッションを確認した。それ以前のセクションは `AGENTS.md` と `doc/handover.md` に集約済みのため再読していない。
+  - `src/Formatter.js` 全文、`src/Config.js` の `TIMEZONE` / `RENAMED_FILE_PATTERN` 定義、`tests/formatter.test.js` 全文、`package.json`、`eslint.config.mjs` の対象範囲を確認した。GAS 実機の `Utilities.formatDate` 挙動はモック（`Intl.DateTimeFormat`）で代替しており、実機では確認していない。
+- **関連コミット**: `feat/formatter-unit-tests` ブランチ `fad9e21`（基準: `ae5e5e2`）。本記録は `main` 未コミット（基準コミット: `c06ce4d`）
+- **変更ファイル**: `tests/formatter.test.js`, `package.json`（`feat/formatter-unit-tests` 側）、`doc/devlog-0001.md`, `doc/handover.md`（`main` 側）
+
+### 事実・解決記録・提案・未解決課題
+
+- **[FACT-20261205-23]** `tests/formatter.test.js` に、未着手だった 8 メソッド（`normalizeAmount` / `normalizeCategory` / `sanitizeCellText` / `normalizeExcelDateCell` / `normalizeExcelDateTimeCell` / `buildReceiptDuplicateKey` / `escapeHtml` / `buildUniqueFileName`）のテストを追加し、`Formatter.js` の全 14 メソッドを網羅した。`normalizeExcelDateCell` / `normalizeExcelDateTimeCell` / `buildReceiptDuplicateKey` には、UTC と JST で日付が変わる時刻（`2026-12-04T15:30Z`）を用い、`AGENTS.md` 第 4.7 節に従いシート TZ ≠ スクリプト TZ（`Etc/GMT` vs `Asia/Tokyo`）の異常系を含めた。あわせて前回の軽微指摘（`describe` ごとの `loadFormatter()` 重複、テスト名「漢字」に対応ケースなし）を解消した（根拠: `git diff`、`fad9e21`）。
+- **[FACT-20261205-24]** `npm test` は 46/46 pass（14 suites）で、ホスト TZ を `UTC` / `America/Los_Angeles` / `Asia/Tokyo` に変えても全件 pass した。`package.json` の `format` / `format:check` 対象に `"tests/**/*.js"` を追加し、`npm run format:check` は全ファイル OK、`npm run lint`（対象は `src/` のみ）はエラーなしだった（根拠: 各コマンドの実行結果）。
+- **[FACT-20261205-25]** テストの検出力を確認するため、`src/Formatter.js` に一時的に 6 種の欠陥（TZ 既定値を `Etc/GMT` に変更、秒補完を `59` に変更、`&` エスケープ削除、重複判定の小文字化削除、3 項目不明時のキー生成、ハイフン除去削除）を 1 つずつ注入し、いずれもテストが失敗（1〜3 件）することを確認した後、`git checkout -- src/Formatter.js` で復元し `src/` に差分がないことを確認した。なお初回の注入手順はバックアップ先ディレクトリ未作成により欠陥が累積したが、`git` から復元したうえで 1 種ずつ再実施した（根拠: 実行結果、`git diff --quiet src/`）。
+- **[RESOLVED: Q-20261205-04]** 条件 A・B は反証済みで試験は打ち切り（`17:47 JST` セッション `[DECISION]`）、残りテストは reviewer 側で完成したため、本課題をクローズする（根拠: `[FACT-20261205-23]`, `[FACT-20261205-24]`）。
+- **[PROPOSAL]** 根拠: `[FACT-20261205-24]`。`npm run lint` は `eslint src/` のみで `tests/` を対象としていない。`eslint.config.mjs` に Node.js 用の `tests/**/*.js` 設定を追加する改善は別途検討する（要検証）。`feat/formatter-unit-tests` の `main` へのマージ（PR 作成）は人間判断事項として要否をユーザーに確認する。
+- **[OPEN]**
+  - `Q-20261205-05` / `Q-20261205-06` / `Q-20261205-07`: 変更なし。
