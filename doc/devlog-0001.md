@@ -880,3 +880,33 @@
   - **Q-20261205-04**（更新）: 条件 A の効果確定には、環境変数反映の確認と複数回の再現が必要。`feat/formatter-unit-tests`（`ae5e5e2`）の残りテスト（全 14 メソッドのうち未着手分）は `implementer1` へ小粒度で続けるか `reviewer` 側で仕上げるかを選択する。
     - ステータス: Open
     - 次アクション: ユーザー判断を受けて継続する。
+
+---
+
+## [Session: 2026-12-05 17:19 JST (Claude Code)] 条件A再試験（attempt 4）でのErrorDeviceLost再発と条件A反証・n_tokens基準への見直し
+
+- **担当AI**: Claude Code (Claude Opus 5.5 / モデルID `claude-opus-5-5`)
+- **議論テーマ**: `16:35 JST` セッションで未取得だった完了情報を取り直すための `TASK-002-01`（照合番号 `B1`）再試験の結果、条件 A の反証、OpenCode 表示とサーバー実トークン数の差による 15K ルールの根拠見直し、および次の検証条件（`-ub 256`）と打ち切り基準の合意
+- **前提確認**:
+  - `AGENTS.md` 全文、`doc/handover.md`（同期元: `2026-12-05 16:35 JST` セッション）、`doc/devlog-0001.md` の `2026-12-05 11:20 JST` および `16:35 JST` セッションを確認した。それ以前のセクションは `AGENTS.md` と `doc/handover.md` に集約済みのため再読していない。
+  - 前任 reviewer（利用制限で停止）からユーザー経由で受領した会話の引継ぎ、`herdr agent list/get/read` の出力、`/tmp/gdrive-filer-herdr/TASK-002-01/` の送信状態記録、`git status` / `git worktree list`、`/health` の結果、ユーザーが貼り付けた `llama-server` の起動バナーと停止時ログ抜粋、ユーザー経由で受領した外部レビュアー 2 者（NEON・muse）の意見を確認した。`llama-server` ログの全文は抜粋のみ受領しており、全文は参照できていない。llama.cpp の PR・Issue 本文は本セッションでも未参照である。
+- **関連コミット**: 未コミット（基準コミット: `2a2a957`、`main` ローカルのみ・未プッシュ）
+- **変更ファイル**: `doc/devlog-0001.md`, `doc/handover.md`
+
+### 事実・訂正・決定・未解決課題
+
+- **[FACT-20261205-15]** ユーザーが貼り付けた起動バナーに `b=1024, ub=512, serialize=1` が表示され、起動スクリプト（ユーザー環境の `start-qwen4-35B-A3B-fa-auto.ps1`）は `$SerializeSubmissions = $true` を既定として `GGML_VK_SERIALIZE_SUBMISSIONS=1` を設定することを確認した。これにより条件 A の環境変数反映は確認済みとなった（根拠: ユーザー貼り付けのバナー、スクリプト内容の確認結果）。
+- **[FACT-20261205-16]** 再試験用ブランチ `exp/task-002-01-rerun`（`e482446` から作成）で、新規起動した OpenCode（`Qwen4-35B-A3B`）のペイン `w2:p2` を `herdr agent rename` で `implementer1` に復旧し、`16:35 JST` と同一の依頼文を `2026-12-05 16:57:31 JST` に送信した（待機上限 40 分、待機はバックグラウンド実行で完了時刻をファイル記録）。attempt 3（`16:46 JST`）は OpenCode 未起動のため `agent_not_found` で未送信だった（根拠: `herdr` 出力、送信状態記録）。
+- **[FACT-20261205-17]** 送信約 13 分後、`llama-server` は prefill 中（`n_tokens = 1024 → 2048 → 2384`、約 24 tokens/s）に `ggml_vulkan: device lost on Vulkan0` / `decode() failed: vk::Queue::submit: ErrorDeviceLost` を出し、`stop processing: n_tokens = 14970` でタスクを打ち切った。OpenCode は `Retry due · attempt 2 · ErrorDeviceLost` のリトライに入ったため、`AGENTS.md` 第 5.3 節に従い `esc` で停止した（`17:11:04 JST`、OpenCode 表示 `13m 46s · interrupted`、`completion_seq` 382 → 413）。応答本文は生成されず、作業ツリーは未変更、`feat/formatter-unit-tests` は `ae5e5e2` のままで、`/health` は `Connection reset` だった（根拠: ユーザー貼り付けログ、`herdr` 出力、`git status` / `git log`、`curl` 結果）。
+- **[FACT-20261205-18]** クラッシュ時の OpenCode 表示コンテキストは `12.2K (37%)` であり、サーバー側 `n_tokens = 14970` より約 2.7K 少なかった（根拠: `herdr agent read` の画面出力と `[FACT-20261205-17]` のログ）。
+- **[CORRECTION]** 対象: `doc/devlog-0001.md` / `[Session: 2026-12-05 16:35 JST (Antigravity)] 条件A（SERIALIZE_SUBMISSIONS=1）での TASK-002-01 再試行結果と実装レビュー記録` の `[PROPOSAL]`（条件 A は効果がある可能性）。環境変数反映を確認した上で同条件の再試験が `ErrorDeviceLost` で失敗したため（根拠: `[FACT-20261205-15]`, `[FACT-20261205-17]`）、条件 A は DeviceLost 回避策として反証された。前回 15.5K まで走行できたのは偶然完走した 1 例と解釈する。
+- **[DECISION]** ユーザー経由の外部レビュアー 2 者（NEON・muse）の合意とユーザーの指示に基づき（根拠: ユーザー提示の意見）、次の検証は変更点を `-ub` のみに絞った条件 B（`-b 1024 -ub 256`、`serialize=1` 維持、依頼文同一）を 1 回だけ実施する。条件 B でも失敗した場合は試験を打ち切り、`feat/formatter-unit-tests`（`ae5e5e2`）の残りテストを reviewer 側で仕上げる方針へ切り替え、`-ub 128`・`-fa` オフは残候補として記録に留める。なお `11:20 JST` セッションの検証計画における旧条件 B（`GGML_VK_MAX_NODES_PER_SUBMIT`）は今回見送り、本セッション以降の「条件 B」は `-ub 256` を指す。
+- **[PROPOSAL]** 根拠: `[FACT-20261205-17]`, `[FACT-20261205-18]`。`implementer1` のコンテキスト安全判断は OpenCode の表示値ではなく `llama-server` ログの `n_tokens` を基準とする。`AGENTS.md` 第 5.2 節の「15K トークン未満」は OpenCode 表示ベースで運用してきたため、表示との差（約 2.7K）の分だけ根拠が崩れており、またサーバー側 15K 未満（14,970）でも DeviceLost が発生した。条件 B の結果を待って `AGENTS.md` 第 5.2 節の改訂内容を確定する（要検証）。
+- **[OPEN]**
+  - **Q-20261205-06**: `AGENTS.md` 第 5.2 節の安全ライン（15K）を、サーバーログ `n_tokens` 基準へ改訂する内容と閾値の確定。
+    - ステータス: Open（条件 B の結果待ち）
+    - 次アクション: 条件 B 試験時に `llama-server` ログの `n_tokens` 推移と OpenCode 表示値を併記して記録し、改訂案を作成する。
+  - **Q-20261205-04**（更新）: 条件 A は反証済み。条件 B（`-ub 256`）で `TASK-002-01` を再送し、失敗時は試験打ち切り・reviewer 側でテスト仕上げへ移行する。
+    - ステータス: Open（ユーザーによる `-UBatchSize 256` での `llama-server` 再起動待ち）
+    - 次アクション: 再起動後に `/health` とバナー（`ub=256, serialize=1`）を確認し、`/new` 後の `implementer1` へ再送する。
+  - **Q-20261205-05**: 変更なし（無操作時の `llama-server` 停止原因。本セッションの停止は DeviceLost 由来であり、別事象として扱う）。
