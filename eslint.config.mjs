@@ -1,5 +1,6 @@
 import js from '@eslint/js';
 import eslintConfigPrettier from 'eslint-config-prettier';
+import globals from 'globals';
 
 const GAS_GLOBALS = {
   console: 'readonly',
@@ -36,6 +37,16 @@ export default [
       globals: {
         ...GAS_GLOBALS,
         ...MODULE_GLOBALS,
+      },
+    },
+  },
+  {
+    files: ['tests/**/*.js'],
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: 'commonjs',
+      globals: {
+        ...globals.node,
       },
     },
   },

@@ -7,7 +7,7 @@
     "doc": "doc"
   },
   "scripts": {
-    "lint": "eslint src/",
+    "lint": "eslint src/ tests/",
     "format": "prettier --write \"src/**/*.{js,json}\" \"tests/**/*.js\" eslint.config.mjs",
     "format:check": "prettier --check \"src/**/*.{js,json}\" \"tests/**/*.js\" eslint.config.mjs",
     "test": "node --test tests/*.test.js"
