@@ -795,3 +795,35 @@
 - **[FACT-20261205-07]** ユーザーより、起動設定は `-b 1024 -ub 512` のまま維持し（`-ub 256`/`-ub 128` 変更による 18K 帯 `ErrorDeviceLost` 回避効果は未検証）、15K 未満の小粒度タスク分割運用を確定とする共有、ならびに本ルール更新（`AGENTS.md`, `doc/devlog-0001.md`, `doc/handover.md`）を `main` へコミット・プッシュした上で、`reviewer` 側でテスト基盤骨子を作成し `implementer1` へ 3〜4 メソッド追記を委譲する小粒度再評価（選択肢 2）を進める指示を受領した（根拠: ユーザー指示およびナレッジ側記録との照合）。
 - **[DECISION]** `AGENTS.md` 第 5.2 節の `-ub` 補足を `-b 1024 -ub 512` 維持既定・効果未検証の表現へ整合させたうえで、3 ファイル（`AGENTS.md`, `doc/devlog-0001.md`, `doc/handover.md`）を `main` へコミット・プッシュする（根拠: `[FACT-20261205-07]`）。
 - **[RESOLVED: Q-20261205-02]** コミット・プッシュ方針および `implementer1` 小粒度再評価方針が確定し、`main` へ反映するため `Q-20261205-02` をクローズする（根拠: `[FACT-20261205-07]`）。現在アクティブな未解決課題は残っていない。
+
+---
+
+## [Session: 2026-12-05 10:56 JST (Antigravity)] TASK-002-01初回prefill停止（n_tokens=7168）の記録と15Kルールの訂正
+
+- **担当AI**: Antigravity (Gemini系モデル / 正確なビルド・バージョン番号は実行環境から取得できないため記載不可)
+- **議論テーマ**: 極小追記タスク `TASK-002-01` での初回 prefill 中停止（`n_tokens = 7,168`）の実測記録、既往セッションの「15K 未満で制御可能」前提の `[CORRECTION]`、および `DeviceLost` 後の運用手順訂正
+- **前提確認**:
+  - `AGENTS.md` 全文、`doc/handover.md`（同期元: `2026-12-05 10:36 JST` セッション）、および `doc/devlog-0001.md` の直近セッション（`2026-12-05 10:28 JST`・`10:36 JST`）を確認した。過去の既記録セクションは `AGENTS.md` と `doc/handover.md` に集約済みのため再読していない。
+  - `TASK-002-01` の実行結果、ユーザー提供の `llama-server` エラーログ、`herdr` による停止操作結果、`git branch -vv`、およびユーザー・レビュー指摘を確認した。
+- **関連コミット**: 未コミット（基準コミット: `d4b0aaa`）
+- **変更ファイル**: `AGENTS.md`, `doc/devlog-0001.md`, `doc/handover.md`
+
+### 事実・訂正・決定・未解決課題
+
+- **[FACT-20261205-08]** `feat/formatter-unit-tests` ブランチ上にテスト基盤の最小骨子（`package.json` の `scripts.test` 更新および `tests/formatter.test.js` の 5 件テスト、コミット `e482446`）を整備し、`llama-server` の `/health` が `ok` を返すことを確認した上で、`/new` 直後の `implementer1` へ極小追記依頼 `TASK-002-01`（照合番号 `B1`、`tests/formatter.test.js` 末尾への 4 グループ追記のみ）を送信したところ、初回 prefill 処理中の **`n_tokens = 7,168`（`progress = 0.44`、1024 トークンあたり 35.69〜39.02 秒）** で `ggml_vulkan: device lost on Vulkan0`（`vk::Device::getFenceStatus: ErrorDeviceLost`）が再発した。さらに直後の `task 2` が `n_tokens = 439` で `vk::Queue::submit: ErrorDeviceLost` により即死し、OpenCode は `ErrorDeviceLost` → `ECONNRESET` のリトライループに入った（根拠: `herdr` 画面確認、ユーザー提供 `llama-server` ログ、および `git` 状態）。
+- **[FACT-20261205-09]** 待機中の `herdr agent prompt --wait` タスクをキャンセルし、`herdr agent send-keys implementer1 esc` の単発送信 2 回では `working` のまま中断しなかったが、`herdr agent send-keys implementer1 esc esc`（2 連打）で `agent_status: "idle"`（`completion_seq: 318`）へ復帰し、`git status` 未変更であることを確認した。直後にユーザーより環境側クラッシュ報告を受領した（根拠: `herdr` コマンド実行結果、`git status`、およびユーザー報告）。
+- **[CORRECTION]** `doc/devlog-0001.md` の以下 2 セッションにおける「15K 未満への小粒度分割および `-b 1024 -ub 512` 維持で `ErrorDeviceLost` を制御できる」との前提・対策見立てを以下の通り訂正する。
+  - 訂正対象見出し 1: `[Session: 2026-12-05 10:28 JST (Antigravity)] implementer1実装試験（TASK-001-01）のVulkan停止調査と小粒度分割ルールの昇格`
+  - 訂正対象見出し 2: `[Session: 2026-12-05 10:36 JST (Antigravity)] Herdr小粒度分割ルールの確定反映・コミット（Q-20261205-02クローズ）`
+  - **訂正内容**:
+    1. 15K 未満・3〜5 メソッド単位分割・`/new` 切替は **Compaction（会話要約）回避策としては有効** だが、`OpenCode` の基本プロンプトだけで 1 万トークン超あり `n_tokens = 7,168` で再現した以上、**タスク分割単独では `ErrorDeviceLost` を防げない**。
+    2. 2 回の停止（`TASK-001-01` の `n_tokens = 18198` と `TASK-002-01` の `n_tokens = 7168`）の共通点は 1024 トークン処理が **36〜42 秒**（`-ub 512` の 1 ディスパッチあたり約 18〜21 秒）に達した直後の停止であり、主因は総コンテキスト量ではなく **1 ディスパッチあたりの GPU 占有時間** である可能性が高い（根拠: `[FACT-20261205-05]`, `[FACT-20261205-08]`）。
+    3. 一度 `ErrorDeviceLost` が起きると `llama-server` プロセスが生存していても毒性状態となり後続リクエストが即死するため、`llama-server` の再起動が必須となる（根拠: `[FACT-20261205-08]`）。また OpenCode リトライループの停止には `esc esc`（2 連打）を用いる（根拠: `[FACT-20261205-09]`）。
+- **[DECISION]** ユーザー指示（選択肢 2: 記録訂正のみ先行実施）に従い、`AGENTS.md` 第 5.2 / 5.3 節および `doc/handover.md` へ上記訂正・事実を反映する（`feat/formatter-unit-tests` の `e482446` はそのまま温存）（根拠: ユーザー指示および `[FACT-20261205-08]`, `[FACT-20261205-09]`）。
+- **[OPEN]**
+  - **Q-20261205-03**: 本訂正記録（`AGENTS.md`, `doc/devlog-0001.md`, `doc/handover.md`）の `main` コミット・プッシュ要否。
+    - ステータス: Open（ユーザー確認待ち）
+    - 次アクション: 機械検証完了後にユーザーへコミット・プッシュ要否を確認する。
+  - **Q-20261205-04**: `Qwen4-35B-A3B` を維持したまま `-ub 256`（駄目なら `-ub 128`）へ下げた最小再現検証（`TASK-002-01` 相当）と、`feat/formatter-unit-tests`（`e482446`）残りテストの `reviewer` 側完成の実施順序。
+    - ステータス: Open（ユーザー確認待ち）
+    - 次アクション: 本訂正コミット確認後、ユーザー方針に従って別枠検証またはテスト完成に着手する。

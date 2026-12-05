@@ -152,10 +152,11 @@
 
 ### 5.2 ローカル LLM（`implementer1`）向け設計・タイムアウト基準
 - **直列実行（`--parallel 1`）**: 未解決の依頼は同時に 1 件のみ送信する。
-- **コンテキスト管理・小粒度分割基準（`-c 32768` / 安全圏 15K 未満）**:
-  - OpenCode コンテキストは **15K トークン未満** を実用安全圏の目安とする（`SMOKE-001` は `12.5K` で 9 分 12 秒・100% 正確に完了）。
-  - 1 回の依頼は「1〜2 ファイル変更・単一目的」に加え、**読込総量と生成量も小さく抑える**（`TASK-001-01` 実測では、500 行超の複数ファイル読込＋全 14 メソッド一括テスト新規作成で Compaction が発動し、再読込時の `n_tokens = 18198`・`-b 1024 -ub 512` 条件で `ggml_vulkan: device lost on Vulkan0` / `ErrorDeviceLost` による `llama-server` 停止が発生した）。長大ファイル（`doc/devlog-0001.md` 全体など）や複数大ファイルの同時読込＋全面新規実装は避け、3〜5 メソッド単位の追記や局所修正へ分割し、独立チャンクごとに `/new` で OpenCode セッションを切り替える。
-  - （サーバー側補足）起動設定は `-b 1024 -ub 512` 維持を既定とし、15K 未満のタスク分割で制御する（`-ub 256`〜`128` 変更による 18K 帯 `ErrorDeviceLost` 回避効果は未検証）。
+- **コンテキスト管理・小粒度分割基準および Vulkan `ErrorDeviceLost` 制約**:
+  - 1 回の依頼は「1〜2 ファイル変更・単一目的・3〜5 メソッド単位分割・チャンクごとの `/new` 切替」（長大ファイル読込や全面新規実装を避け、OpenCode コンテキスト 15K トークン未満を目安とする。`SMOKE-001` は `12.5K` で 9 分 12 秒・100% 正確に完了）を維持するが、これは **Compaction（会話要約）回避策であり、Vulkan `ErrorDeviceLost` 対策にはならない**。
+  - **15K 前提の訂正根拠**: `/new` 直後の極小追記依頼 `TASK-002-01` でも、OpenCode 基本プロンプト自体が 1 万トークン超あるため初回 prefill の途中 **`n_tokens = 7,168`（`progress = 0.44`）** で `ggml_vulkan: device lost on Vulkan0`（`ErrorDeviceLost`）が再発した。よってタスク分割単独では初回 prefill 時の停止を防げない。
+  - **停止条件の共通点**: `TASK-001-01`（`n_tokens = 18198`）と `TASK-002-01`（`n_tokens = 7168`）はいずれも 1024 トークン処理が **36〜42 秒**（`-ub 512` の 1 ディスパッチあたり約 18〜21 秒）へ低下した直後に停止しており、主因は総コンテキスト量ではなく **1 ディスパッチあたりの GPU 占有時間** である可能性が高い。
+  - （サーバー側補足）`-b 1024 -ub 512` での安定稼働は未確定であり、正確性優先の `Qwen4-35B-A3B` を維持したまま `-ub 256`（駄目なら `-ub 128`）へ下げて 1 ディスパッチ占有時間を短縮する切り分けは未検証である。
 - **待機タイムアウトと再ロード**:
   - 正確性最優先・遅さ許容方針に基づき、`herdr agent prompt ... --wait --timeout <ms>` の待機上限は読み取り系 **15 分（`900000ms`）**、編集・検証系 **30〜40 分（`1800000`〜`2400000ms`）** を基準とし、`--sleep-idle-seconds 1800`（30 分無通信解放）後の初回はモデル再ロード時間も考慮する。
 
@@ -163,4 +164,4 @@
 1. **開始・送信前照合**: 対象 Git 作業ツリー・ブランチ・開始コミット・未コミット差分を確認し、`herdr agent get implementer1` で接続先・`pane_id`・`foreground_cwd`・`agent_status`（`idle` または `done` のみ送信可）・`completion_seq` を記録・照合する。
 2. **作業ツリー外への隔離**: 依頼文、送信状態記録、標準出力／標準エラーログ、結果・締め退避用の一時記録は Git 作業ツリー外（`/tmp/gdrive-filer-herdr/`）または `.gitignore` 済みの `.herdr-tmp/` に保存し、未追跡ファイルとして差分へ混入させない。
 3. **送信・待機・回答回収**: `herdr agent prompt implementer1 ... --wait --timeout <ms>` 完了後、`herdr agent get implementer1` で `pane_id` 一致と `completion_seq` 前進を確認し、`herdr agent read implementer1 --source recent-unwrapped --lines 120` で先頭 3 行と回答本文を一意に回収する。
-4. **異常時の保留**: `blocked` / `unknown` / `agent_prompt_stalled` / `timeout` / `pane_id` 変化が起きた場合は再送せず、送信試行記録とペイン画面（待機中は `--source visible`）を照合して待機または人間へ引き継ぐ。`llama-server` 停止等により OpenCode が `ETIMEDOUT` リトライループに入った場合は `herdr agent send-keys implementer1 esc` でリトライを停止し、作業ツリー未変更を確認して人間へ報告する。
+4. **異常時の保留**: `blocked` / `unknown` / `agent_prompt_stalled` / `timeout` / `pane_id` 変化が起きた場合は再送せず、送信試行記録とペイン画面（待機中は `--source visible`）を照合して待機または人間へ引き継ぐ。`ErrorDeviceLost` が一度発生すると `llama-server` プロセスが生存していても `Vulkan0` が毒性状態となり後続リクエストが即死（`vk::Queue::submit: ErrorDeviceLost`）するため **`llama-server` の再起動が必須** である。また OpenCode が `ETIMEDOUT` / `ECONNRESET` / `ErrorDeviceLost` リトライループに入った場合は `herdr agent send-keys implementer1 esc esc`（短時間の 2 連打。単発 `esc` では中断しない場合がある）でリトライを停止し、作業ツリー未変更を確認して人間へ報告する。
