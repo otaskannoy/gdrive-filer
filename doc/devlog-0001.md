@@ -1005,3 +1005,20 @@
 - **[RESOLVED: Q-20261205-06]** `AGENTS.md` 第 5.2 節の改訂が完了したため、本課題をクローズする（根拠: 上記 `[DECISION]`）。
 - **[OPEN]**
   - `Q-20261205-05` / `Q-20261205-07`: 変更なし。
+
+---
+
+## [Session: 2026-12-05 18:05 JST (Claude Code)] lint 対象への tests/ 追加
+
+- **担当AI**: Claude Code (Claude Opus 5.5 / モデルID `claude-opus-5-5`)
+- **議論テーマ**: `17:50 JST` セッションの `[PROPOSAL]`（`npm run lint` が `tests/` を対象としていない）に対するユーザー指示による対応
+- **前提確認**:
+  - `AGENTS.md` 全文、`doc/handover.md`（同期元: `2026-12-05 18:01 JST` セッション）、`doc/devlog-0001.md` の `17:50` / `18:01 JST` セッションを確認した。それ以前のセクションは `AGENTS.md` と `doc/handover.md` に集約済みのため再読していない。
+  - `eslint.config.mjs` 全文、`package.json`、`node_modules/globals` の存在を確認した。
+- **関連コミット**: `d115e2c`（`chore/lint-tests` で作成し `main` へ fast-forward 取り込み、作業ブランチは削除）。本記録は未コミット（基準コミット: `d115e2c`）
+- **変更ファイル**: `eslint.config.mjs`, `package.json`, `doc/devlog-0001.md`, `doc/handover.md`
+
+### 事実・解決記録
+
+- **[FACT-20261205-28]** ユーザー指示「lint は tests/ も対象にして」に基づき、`eslint.config.mjs` に `tests/**/*.js` 向け設定（`ecmaVersion: 2022`、`sourceType: 'commonjs'`、`globals.node`）を追加し、`package.json` の `lint` を `eslint src/ tests/` に変更した。`npm run lint` 終了コード 0、`npm run format:check` OK、`npm test` 46/46 pass を確認した。また一時ファイル `tests/zz_lintprobe.test.js`（未使用変数・未定義関数を含む）で `no-unused-vars` / `no-undef` が検出されることを確認した後、同ファイルを削除した（根拠: ユーザー明示指示、各コマンド結果、`git status`）。
+- **[RESOLVED]** `17:50 JST` セッションの `[PROPOSAL]`（`eslint.config.mjs` への `tests/**/*.js` 設定追加）は上記のとおり実施済み（根拠: `[FACT-20261205-28]`）。

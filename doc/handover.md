@@ -2,17 +2,17 @@
 
 > 本ファイルは [AGENTS.md](../AGENTS.md) および `doc/devlog-XXXX.md` を一次資料（正本）とする最新引き継ぎサマリです（ステータス管理を包含）。矛盾がある場合は正本を優先してください。
 
-- **最終更新**: 2026-12-05 18:01 JST
+- **最終更新**: 2026-12-05 18:05 JST
 - **更新AI**: Claude Code (Claude Opus 5.5 / モデルID `claude-opus-5-5`)
-- **同期元ログ**: `doc/devlog-0001.md` / `[Session: 2026-12-05 18:01 JST (Claude Code)] Formatter テストの main マージと AGENTS.md 第5.2節の DeviceLost 制約改訂（Q-20261205-06クローズ）`
-- **基準コミット**: `a5744b5`（`main`、`feat/formatter-unit-tests` のマージコミット。ローカルのみ・未プッシュ。`origin/main` は `ca4e72d`）
+- **同期元ログ**: `doc/devlog-0001.md` / `[Session: 2026-12-05 18:05 JST (Claude Code)] lint 対象への tests/ 追加`
+- **基準コミット**: `d115e2c`（`main`、ローカルのみ・未プッシュ。`origin/main` は `ca4e72d`）
 
 ---
 
 ## 1. 現在の状態
 
 - **プロダクト状況**: 重複警告マーク（#14）・記帳明細通知（#13）・JST 統一（PR #17）・書類タイトル付きリネーム（PR #19）・通知メールのレシートフォルダリンク（PR #20）は `main`・GAS・実機確認まで完了。
-- **テスト基盤**: `tests/formatter.test.js` で `Formatter.js` 全 14 メソッドを網羅（46 件、`npm test` で実行）。シート TZ ≠ スクリプト TZ の異常系を含み、ホスト TZ 3 種で pass、欠陥注入 6 種をすべて検出。`format` / `format:check` は `tests/` を対象に含む。`lint` は `src/` のみ（ref: `devlog-0001 / FACT-20261205-23〜25, 27`）。
+- **テスト基盤**: `tests/formatter.test.js` で `Formatter.js` 全 14 メソッドを網羅（46 件、`npm test` で実行）。シート TZ ≠ スクリプト TZ の異常系を含み、ホスト TZ 3 種で pass、欠陥注入 6 種をすべて検出。`format` / `format:check` / `lint` はいずれも `tests/` を対象に含む（ref: `devlog-0001 / FACT-20261205-23〜25, 27〜28`）。
 - **implementer1（ローカル LLM）**: 現構成（`Qwen4-35B-A3B` / Vulkan）は初回 prefill 中の `ErrorDeviceLost` を防げず、編集系タスクの委譲は保留。制約と再開時の検証順序は [AGENTS.md](../AGENTS.md) 第 5.2 節に反映済み（ref: `devlog-0001 / DECISION 18:01 JST`）。`llama-server` は停止中。`w2:p2` は `implementer1` の名前付きで `idle`。
 - **バックログ（Open Issues）**: 将来スケール課題の `#5` のみ。
 
@@ -21,6 +21,7 @@
 ## 2. 直近の完了事項
 
 - `feat/formatter-unit-tests` を `main` へ直接マージ（`a5744b5`、ユーザー指示）（ref: `FACT-20261205-27`）。
+- `lint` 対象に `tests/` を追加（`d115e2c`、ref: `FACT-20261205-28`）。
 - `AGENTS.md` 第 5.2 節を条件 A・B の検証結果に合わせて改訂（`Q-20261205-06` クローズ）。
 
 ---
@@ -35,8 +36,7 @@
 ## 4. 次に担当するLLMが最初に着手すべきこと
 
 1. `main`（ローカル `a5744b5` 以降）の push 要否をユーザーに確認する。
-2. `eslint.config.mjs` に `tests/**/*.js`（Node.js 環境）を追加して `lint` 対象を広げる改善の要否を確認する（ref: `devlog-0001 / PROPOSAL 17:50 JST`）。
-3. `implementer1` を再開する場合は [AGENTS.md](../AGENTS.md) 第 5.2 節の検証順序に従う。
+2. `implementer1` を再開する場合は [AGENTS.md](../AGENTS.md) 第 5.2 節の検証順序に従う。
 
 ---
 
