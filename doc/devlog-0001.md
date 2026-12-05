@@ -910,3 +910,35 @@
     - ステータス: Open（ユーザーによる `-UBatchSize 256` での `llama-server` 再起動待ち）
     - 次アクション: 再起動後に `/health` とバナー（`ub=256, serialize=1`）を確認し、`/new` 後の `implementer1` へ再送する。
   - **Q-20261205-05**: 変更なし（無操作時の `llama-server` 停止原因。本セッションの停止は DeviceLost 由来であり、別事象として扱う）。
+
+---
+
+## [Session: 2026-12-05 17:47 JST (Claude Code)] 条件B（-ub 256）でのErrorDeviceLost再発と implementer1 試験打ち切り
+
+- **担当AI**: Claude Code (Claude Opus 5.5 / モデルID `claude-opus-5-5`)
+- **議論テーマ**: 条件 B（`-b 1024 -ub 256` + `GGML_VK_SERIALIZE_SUBMISSIONS=1`）での `TASK-002-01`（照合番号 `B1`、attempt 5）の結果、合意済み打ち切り基準に基づく `implementer1` 試験の終了、および Formatter テスト仕上げの reviewer 側移管
+- **前提確認**:
+  - `AGENTS.md` 全文、`doc/handover.md`（同期元: `2026-12-05 17:19 JST` セッション）、`doc/devlog-0001.md` の `2026-12-05 17:19 JST` セッションを確認した。それ以前のセクションは `AGENTS.md` と `doc/handover.md` に集約済みのため再読していない。
+  - ユーザーが貼り付けた起動バナーと `llama-server` ログ抜粋、`herdr agent get/read` の出力、`/tmp/gdrive-filer-herdr/TASK-002-01/` の送信状態記録、`git status`、`/health` の結果を確認した。`llama-server` ログは抜粋のみの受領で、DeviceLost 直前の数行（`n_tokens = 9216` 以降、`12074` 到達まで）の原文は参照できていない。Jinja 500 エラーの送信元リクエストは特定していない。
+- **関連コミット**: 未コミット（基準コミット: `4898308`、`main` ローカルのみ・未プッシュ）
+- **変更ファイル**: `doc/devlog-0001.md`, `doc/handover.md`
+
+### 事実・決定・提案・未解決課題
+
+- **[FACT-20261205-19]** ユーザーが `start-qwen4-35B-A3B-fa-auto.ps1 -UBatchSize 256` で `llama-server` を再起動し、バナーに `b=1024, ub=256, serialize=1` が表示された。記録コミット `4898308` 後に `exp/task-002-01-rerun`（`e482446`、作業ツリー clean）へ切り替え、`implementer1` へ `/new` を送ったうえで同一依頼文を `2026-12-05 17:28:59 JST` に送信した（根拠: ユーザー貼り付けバナー、`git` / `herdr` 出力）。
+- **[FACT-20261205-20]** 初回 prefill は約 14 tokens/s（`n_tokens = 5120` で 345 秒、`9216` で 662 秒）で、条件 A の約 24 tokens/s より遅かった。`progress` 値から初回プロンプト全体は約 12.1K トークンと推定される。サーバーは `stop processing: n_tokens = 12074` でタスクを打ち切り、直後の再試行（task 36）で即座に `ggml_vulkan: device lost on Vulkan0` を出した。`17:46 JST` に `esc` 2 回で停止し（`completion_seq` 413 → 451、`agent_status: idle`）、応答本文は生成されず作業ツリーは未変更、`/health` はタイムアウトした（根拠: ユーザー貼り付けログ、`herdr` 出力、`git status`、`curl` 結果）。
+- **[FACT-20261205-21]** prefill 中に、`task 0` とは別のリクエストに対して HTTP 500（`Jinja Exception: Conflicting thinking settings: enable_thinking=false with reasoning_effort=low`）が 2 回記録された。`task 0` の prefill は継続しており、DeviceLost との関係を示す情報はない。送信元（OpenCode の補助リクエストか、同一サーバーを使う別ペインか）は特定していない（根拠: ユーザー貼り付けログ）。
+- **[FACT-20261205-22]** 本環境での DeviceLost 発生時のサーバー側 `n_tokens` は、`7,168`（条件なし）、`14,970`（条件 A）、`12,074`（条件 B）と一定しない（根拠: `doc/devlog-0001.md` `10:56 JST` セッション、`[FACT-20261205-17]`, `[FACT-20261205-20]`）。
+- **[DECISION]** `17:19 JST` セッションの `[DECISION]`（条件 B で失敗した場合は試験打ち切り）と、ユーザーの指示「記録してコミットして、テストはそっちで仕上げて」に基づき（根拠: ユーザー明示指示）、`implementer1`（`Qwen4-35B-A3B` / Vulkan）による `TASK-002-01` 試験を打ち切る。`feat/formatter-unit-tests`（`ae5e5e2`）の残りテストは reviewer（Claude Code）が実装する。`-ub 128`・`-fa` オフ・SYCL バックエンドは、再開時の残候補として記録に留める。
+- **[PROPOSAL]** 根拠: `[FACT-20261205-20]`, `[FACT-20261205-22]`。`-ub` 半減は prefill 速度を約 4 割落とすだけで DeviceLost を防がず、発生点も一定しないため、トークン数の閾値で安全ラインを引くことはできない。`Q-20261205-06` の `AGENTS.md` 第 5.2 節改訂は、閾値の書き換えではなく「現行構成（`Qwen4-35B-A3B` / Vulkan / 本 GPU）では初回 prefill が約 7K 以上の依頼で DeviceLost が再現しうるため、`implementer1` への編集系委譲は保留し、再開時は残候補の検証を先行する」旨の記載とする方向で検討する（要検証・ユーザー承認後に改訂）。
+- **[OPEN]**
+  - **Q-20261205-04**（更新）: 条件 A・B とも反証済みで試験は打ち切り。残りは reviewer 側での Formatter テスト仕上げ。
+    - ステータス: Open（reviewer がテスト実装中）
+    - 次アクション: `feat/formatter-unit-tests` に残りメソッドのテストを追加し、`npm test` / format / lint を通して記録する。
+  - **Q-20261205-06**（更新）: `AGENTS.md` 第 5.2 節の改訂内容の確定（上記 `[PROPOSAL]` の方向で文案を作成し、ユーザー承認を得る）。
+    - ステータス: Open
+    - 次アクション: reviewer が改訂文案を提示する。
+  - **Q-20261205-07**: Jinja 500（`enable_thinking=false` と `reasoning_effort=low` の衝突）の送信元特定と、OpenCode 側設定に `reasoning_effort` が付与されていないかの確認。
+    - ステータス: Open
+    - 次アクション: `implementer1` 再開時に、OpenCode のプロバイダ設定と同一サーバーを使う他ペインのリクエストを確認する。
+  - **Q-20261205-05**: 変更なし。
