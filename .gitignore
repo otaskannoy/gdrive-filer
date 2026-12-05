@@ -15,3 +15,6 @@ node_modules/
 Thumbs.db
 .vscode/
 .idea/
+
+# Herdr multi-agent temporary files
+.herdr-tmp/

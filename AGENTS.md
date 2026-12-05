@@ -129,3 +129,37 @@
 - **暗黙の型変換・TZ 決定の排除**: Sheets へ書き込む日時・日付・コード文字列は暗黙のシリアル型変換を防ぐため `setNumberFormat('@')` 等で型を明示し、シート由来の `Date` 読取時は `CONFIG.TIMEZONE` を決め打ちせず `getDisplayValues()` と `spreadsheet.getSpreadsheetTimeZone()` のどちらが正本かを設計時に必ず確認する。
 - **モックテストでの TZ 不一致網羅と限界明示**: ローカルモック検証では「シート TZ ≠ スクリプト TZ（例: `Etc/GMT` vs `Asia/Tokyo`）」の異常系を必須テストケースに含めつつ、Google Drive 変換・Sheets 型推論の実挙動はモックで保証できない前提で扱う。
 - **実機テスト手順の具体化**: GAS 実機テスト手順には抽象的な成功確認ではなく、具体的な値の突合条件（例: Excel 最新行の記録日時と `NOTIFICATION_LAST_RECORDED_AT` が JST で時分まで一致すること）を明記する。
+
+---
+
+## 5. Herdr マルチエージェント運用ルール（implementer / reviewer 連携）
+
+外部モデル（NEON 等）のトークン消費を抑えつつ正確性を維持するため、仕様確定済みの実装・修正・定型調査をローカル LLM ペインへ委譲し、レビュー担当（`reviewer`）と実装担当（`implementer1`）の二役で開発を進める運用を採用する。
+
+### 5.1 役割分担と権限境界
+- **`reviewer`（外部モデル等）**:
+  - 計画・引継ぎ・未解決課題からのタスク選定、1〜2 ファイル単位への依頼分割、受入条件・実行すべき検証コマンドの明示。
+  - `implementer1` の回答・実差分（`git diff` / `git status`）・検証結果の独立レビュー。
+  - 共有記録（`doc/devlog-XXXX.md`, `doc/handover.md`）の更新（書き手は常に `reviewer` のみに固定）。
+  - 許可された範囲でのローカルコミットおよび PR 作成。
+  - 同一論点での指摘往復は最大 **3 回** を上限とし、合意できない場合や仕様判断が必要な場合は保留して人間へエスカレーションする。
+- **`implementer1`（OpenCode + `Qwen4-35B-A3B` `-fa auto` / `-c 32768` / 思考オフ / `--parallel 1`）**:
+  - 依頼された `src/*.js` 等への実装・修正、`npm run format:check`・`npm run lint`・Node.js `vm` 検証の実行。
+  - 応答先頭に 3 行コードブロック（`回答ID: <依頼ID>` / `状態: 完了|判断待ち|未完了` / `照合番号: <照合番号>`）を記し、変更範囲・検証結果・未確認事項を返却する。
+  - 共有記録（`doc/devlog-XXXX.md`, `doc/handover.md`）および Git 操作（`commit` / `push` / `checkout` 等）は原則行わない（依頼文に `実装担当が書いてよい共有記録: なし` を明記する）。
+- **人間必須（自律作業から除外）**:
+  - 仕様・受入条件・優先順位の決定、`main` マージ、`clasp push --force`、OAuth 再認可、GAS 実機テスト（Drive / Sheets 変換・メール送信等の実挙動確認）、秘密情報の外部送信、承認画面への自動入力。
+
+### 5.2 ローカル LLM（`implementer1`）向け設計・タイムアウト基準
+- **直列実行（`--parallel 1`）**: 未解決の依頼は同時に 1 件のみ送信する。
+- **コンテキスト管理（`-c 32768` / 自動要約約 24K 回避）**:
+  - 1 回の依頼は **1〜2 ファイル変更・単一目的** に分割し、`doc/devlog-0001.md` 全体などの長大ファイルは読ませず必要仕様と対象ファイルを依頼文に絞って渡す。
+  - `SMOKE-001` 実測で読み取り 1 往復終了時に OpenCode コンテキストが `12.5K (38%)` に達したため、独立した次タスクへ進む際は OpenCode セッションを新規切替（`/new` 等）する。
+- **待機タイムアウトと再ロード**:
+  - 正確性最優先・遅さ許容方針に基づき、`herdr agent prompt ... --wait --timeout <ms>` の待機上限は読み取り系 **15 分（`900000ms`）**、編集・検証系 **30〜40 分（`1800000`〜`2400000ms`）** を基準とし、`--sleep-idle-seconds 1800`（30 分無通信解放）後の初回はモデル再ロード時間も考慮する。
+
+### 5.3 Herdr 0.9.5 実行手順と一時ファイル隔離
+1. **開始・送信前照合**: 対象 Git 作業ツリー・ブランチ・開始コミット・未コミット差分を確認し、`herdr agent get implementer1` で接続先・`pane_id`・`foreground_cwd`・`agent_status`（`idle` または `done` のみ送信可）・`completion_seq` を記録・照合する。
+2. **作業ツリー外への隔離**: 依頼文、送信状態記録、標準出力／標準エラーログ、結果・締め退避用の一時記録は Git 作業ツリー外（`/tmp/gdrive-filer-herdr/`）または `.gitignore` 済みの `.herdr-tmp/` に保存し、未追跡ファイルとして差分へ混入させない。
+3. **送信・待機・回答回収**: `herdr agent prompt implementer1 ... --wait --timeout <ms>` 完了後、`herdr agent get implementer1` で `pane_id` 一致と `completion_seq` 前進を確認し、`herdr agent read implementer1 --source recent-unwrapped --lines 120` で先頭 3 行と回答本文を一意に回収する。
+4. **異常時の保留**: `blocked` / `unknown` / `agent_prompt_stalled` / `timeout` / `pane_id` 変化が起きた場合は再送せず、送信試行記録とペイン画面を照合して待機または人間へ引き継ぐ。

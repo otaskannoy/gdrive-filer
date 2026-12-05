@@ -712,3 +712,43 @@
 
 - **[FACT-20261204-04]** PR #20 がレビュー（Muse）でブロッカーなしと評価された後、`main` へマージ（`363565f`、ブランチ `feat/notification-receipt-folder-link` 削除）し、`clasp push --force` により `src/` 配下 9 ファイルを GAS へ反映した。その後、ユーザーより通知メール上のレシートフォルダリンクについて期待通り動作した旨の報告を受領した（根拠: `gh pr merge`・`clasp push` 出力およびユーザー報告）。
 - **[RESOLVED: Q-20261204-02]** PR #20 のマージ、`clasp push --force`、および通知メールの実機確認が完了したため `Q-20261204-02` をクローズする（根拠: `[FACT-20261204-04]`）。現在アクティブな未解決課題は残っていない。
+
+---
+
+## [Session: 2026-12-05 09:12 JST (Antigravity)] Herdr マルチエージェント運用ルール採用・SMOKE-001疎通確認記録
+
+- **担当AI**: Antigravity (Gemini系モデル / 正確なビルド・バージョン番号は実行環境から取得できないため記載不可)
+- **議論テーマ**: Herdr 0.9.5 による `implementer1`（OpenCode + `Qwen4-35B-A3B`）と `reviewer` の二役連携の読み取り専用スモークテスト（`SMOKE-001`）および正式運用ルール採用
+- **前提確認**:
+  - `AGENTS.md` 全文、`doc/handover.md`（同期元: `2026-12-04 09:20 JST` セッション）、および `doc/devlog-0001.md` の直近セッション（`2026-12-04 09:20 JST`）を確認した。過去の既記録セクションは `AGENTS.md` と `doc/handover.md` に集約済みのため再読していない。
+  - ナレッジ文書 `herdr-implementer-reviewer.md`、サーバー起動スクリプト `start-qwen4-35B-A3B-fa-auto.ps1`、ベンチマーク記録 `local-llm-impl-bench.md`、およびローカルの `.gitignore` と `herdr 0.9.5` 環境を確認した。
+- **関連コミット**: 未コミット（基準コミット: `a988767`）
+- **変更ファイル**: `AGENTS.md`, `.gitignore`, `doc/devlog-0001.md`, `doc/handover.md`
+
+### 事実・決定・未解決課題
+
+- **[FACT-20261205-01]** `herdr 0.9.5` 上で起動した OpenCode ペイン `implementer1`（`Qwen4-35B-A3B`、`-fa auto`、`-c 32768`、思考オフ、`--parallel 1`）に対し、読み取り専用スモークテスト `SMOKE-001`（照合番号 `A1`: `src/*.js` ファイル数とトップレベル `const` / `function` 定義棚卸し）を実行した。状態遷移（`idle` → `working` → `done`）、`completion_seq` 前進、先頭 3 行コードブロック（`回答ID` / `状態` / `照合番号`）の回収、ローカル実体（8 ファイル / `const` 8 個 / `function` 7 個）との 100% 一致、および作業ツリー外（`/tmp/gdrive-filer-herdr/`）退避による `git status` クリーンを確認した（所要 `9m 12s`、約 `7.8 tok/s`、終了時 OpenCode コンテキスト `12.5K (38%)`）（根拠: `herdr` コマンド実行結果および独立 `grep` 突合結果）。
+- **[FACT-20261205-02]** ユーザーより「`Qwen4-35B-A3B` は正確性を最優先させるため遅さは許容する」「外部モデル（NEON）のトークン節約となるため本運用ルールを採用し、設定とログ記録を行う」旨の承認・指示を受領した（根拠: ユーザー指示）。
+- **[DECISION]** 以下を決定・反映した（根拠: `[FACT-20261205-01]`, `[FACT-20261205-02]`）。
+  1. `AGENTS.md` に第 5 章「Herdr マルチエージェント運用ルール（implementer / reviewer 連携）」を追加し、役割分担・権限境界（`main` マージ / `clasp push` / 再認可 / GAS 実機テストは人間必須）・1〜2 ファイル単位の依頼分割とタスクごとの OpenCode セッション切替・待機タイムアウト目安（読み取り 15 分 / 実装 30〜40 分）・作業ツリー外隔離と状態異常時保留ルールを明文化した。
+  2. `.gitignore` に一時作業用ディレクトリ `.herdr-tmp/` を追加した。
+- **[OPEN]**
+  - **Q-20261205-01**: Herdr マルチエージェント運用ルールおよび `SMOKE-001` 記録（`AGENTS.md`, `.gitignore`, `doc/devlog-0001.md`, `doc/handover.md`）の `main` へのコミット・`origin/main` プッシュ要否。
+    - ステータス: Open（ユーザー指示待ち）
+    - 次アクション: ユーザーの指示があり次第コミット・プッシュを実施する。
+
+---
+
+## [Session: 2026-12-05 09:14 JST (Antigravity)] Herdr運用ルール設定のコミット・プッシュ（Q-20261205-01クローズ）
+
+- **担当AI**: Antigravity (Gemini系モデル / 正確なビルド・バージョン番号は実行環境から取得できないため記載不可)
+- **議論テーマ**: Herdr 運用ルール（`AGENTS.md`, `.gitignore`）および `SMOKE-001` 記録の `main` コミット・`origin/main` プッシュと `Q-20261205-01` クローズ
+- **前提確認**:
+  - `AGENTS.md` 全文、`doc/handover.md`（同期元: `2026-12-05 09:12 JST` セッション）、および `doc/devlog-0001.md` の直近セッション（`2026-12-05 09:12 JST`）を確認した。過去の既記録セクションは `AGENTS.md` と `doc/handover.md` に集約済みのため再読していない。
+- **関連コミット**: `a988767` の次コミットとして `main` へ作成し `origin/main` へプッシュ
+- **変更ファイル**: `AGENTS.md`, `.gitignore`, `doc/devlog-0001.md`, `doc/handover.md`
+
+### 事実・解決記録
+
+- **[FACT-20261205-03]** ユーザーより Herdr 運用ルール設定および記録のコミット・プッシュ承認（`ok`）を受領した（根拠: ユーザー指示）。
+- **[RESOLVED: Q-20261205-01]** `AGENTS.md`, `.gitignore`, `doc/devlog-0001.md`, `doc/handover.md` を `main` へコミットし `origin/main` へプッシュすることで `Q-20261205-01` をクローズする（根拠: `[FACT-20261205-03]`）。現在アクティブな未解決課題は残っていない。
