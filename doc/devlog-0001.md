@@ -827,3 +827,30 @@
   - **Q-20261205-04**: `Qwen4-35B-A3B` を維持したまま `-ub 256`（駄目なら `-ub 128`）へ下げた最小再現検証（`TASK-002-01` 相当）と、`feat/formatter-unit-tests`（`e482446`）残りテストの `reviewer` 側完成の実施順序。
     - ステータス: Open（ユーザー確認待ち）
     - 次アクション: 本訂正コミット確認後、ユーザー方針に従って別枠検証またはテスト完成に着手する。
+
+---
+
+## [Session: 2026-12-05 11:20 JST (Antigravity)] Vulkan DeviceLost 回避策の外部情報整理と検証計画（Q-20261205-03クローズ・Q-20261205-04更新）
+
+- **担当AI**: Antigravity (Claude Sonnet 5.5 系モデル / 正確なビルド・バージョン番号は実行環境から取得できないため記載不可)
+- **議論テーマ**: `ErrorDeviceLost` 回避策（`GGML_VK_SERIALIZE_SUBMISSIONS` 等）に関する他エージェント報告の裏取り範囲の明確化、および `TASK-002-01` を最小再現ケースとした検証順序の確定
+- **前提確認**:
+  - `AGENTS.md` 全文、`doc/handover.md`（同期元: `2026-12-05 10:56 JST` セッション）、および `doc/devlog-0001.md` の直近セッション（`2026-12-05 10:56 JST`）を確認した。過去の既記録セクションは `AGENTS.md` と `doc/handover.md` に集約済みのため再読していない。
+  - ユーザー経由で受領した他エージェントの調査報告（llama.cpp の PR・Issue 引用）と、Web 検索（1 回、検索要約のみ。PR・Issue 本文は直接開いていない）の結果、`git log` / `git branch -vv` の実状態を確認した。llama.cpp の PR・Issue 本文そのものは未参照である。
+- **関連コミット**: 未コミット（基準コミット: `ca31b0c`）
+- **変更ファイル**: `doc/devlog-0001.md`, `doc/handover.md`
+
+### 事実・提案・解決記録・未解決課題
+
+- **[FACT-20261205-10]** ユーザーより、`10:56 JST` セッションの訂正記録（`AGENTS.md`, `doc/devlog-0001.md`, `doc/handover.md`）を `main` へコミット・プッシュ済みとの報告を受領し、`git log` / `git branch -vv` で `main` が `origin/main` と一致する `ca31b0c` であること、`feat/formatter-unit-tests` が `e482446` のまま残っていることを確認した（根拠: ユーザー報告および `git` 実行結果）。
+- **[RESOLVED: Q-20261205-03]** 訂正記録の `main` コミット・プッシュはユーザーにより `ca31b0c` として完了したため `Q-20261205-03` をクローズする（根拠: `[FACT-20261205-10]`）。
+- **[FACT-20261205-11]** 他エージェントの報告として、llama.cpp の PR `#26371` により環境変数 `GGML_VK_SERIALIZE_SUBMISSIONS` が追加されたこと、Intel GPU（Linux / i915）で DeviceLost が約 20 秒のウォッチドッグ超過に対応し、`GGML_VK_SERIALIZE_SUBMISSIONS=1` や `--ubatch-size 128` で失効が止まったこと（Issue `#27634`）の共有を受けた。このうち **裏取りできたのは「`GGML_VK_SERIALIZE_SUBMISSIONS` および `GGML_VK_MAX_NODES_PER_SUBMIT` という環境変数が存在し、DeviceLost の多くが 1 回のサブミッションのドライバ側タイムアウトに起因する」という趣旨に限られ**（根拠: Web 検索の要約。一次ソース本文は未参照）、**約 20 秒という閾値、直列化が既定より速いという実測値、`-ub 128` の効果は未検証**。また Linux/i915 の知見が Windows/WDDM（TDR）の本環境に当てはまるかも未確認である。
+- **[PROPOSAL]** 根拠: `[FACT-20261205-05]`, `[FACT-20261205-08]`, `[FACT-20261205-11]`。`TASK-002-01`（新規セッション・初回 prefill 約 13.8K、従来 `n_tokens = 7,168` で停止）を最小再現ケースとし、次の順序で `llama-server` を再起動しながら 1 条件ずつ検証する。各条件で「`n_tokens = 7,168` を越えて初回 prefill を完走したか」「prefill の tokens/s」を記録し、`AGENTS.md` への昇格は実機で効果を確認できた条件に限る。
+  1. 条件 A: `-b 1024 -ub 512` のまま、起動前に `GGML_VK_SERIALIZE_SUBMISSIONS=1` を環境変数で付与する。
+  2. 条件 B: 条件 A で再発する場合、`GGML_VK_MAX_NODES_PER_SUBMIT` を小さい値で併用する。
+  3. 条件 C: なお再発する場合、`-b 256 -ub 256`、次いで `-ub 128` を試す。
+  4. 条件 D: 最終手段として SYCL バックエンドを検討する（`Qwen4` の正確性維持を優先し、モデル変更は最後）。
+- **[OPEN]**
+  - **Q-20261205-04**: 上記条件 A〜D による `ErrorDeviceLost` 回避検証、および `feat/formatter-unit-tests`（`e482446`）残りテストの `reviewer` 側完成の実施順序。
+    - ステータス: Open（条件 A の検証準備中。`llama-server` は未起動で、ユーザーによる環境変数付き再起動待ち）
+    - 次アクション: ユーザーが条件 A で `llama-server` を再起動後、`/health` を確認して `TASK-002-01` を `/new` 直後の `implementer1` へ再送し、結果を本ログへ追記する。
