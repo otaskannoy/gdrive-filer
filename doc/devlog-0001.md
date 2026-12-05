@@ -854,3 +854,29 @@
   - **Q-20261205-04**: 上記条件 A〜D による `ErrorDeviceLost` 回避検証、および `feat/formatter-unit-tests`（`e482446`）残りテストの `reviewer` 側完成の実施順序。
     - ステータス: Open（条件 A の検証準備中。`llama-server` は未起動で、ユーザーによる環境変数付き再起動待ち）
     - 次アクション: ユーザーが条件 A で `llama-server` を再起動後、`/health` を確認して `TASK-002-01` を `/new` 直後の `implementer1` へ再送し、結果を本ログへ追記する。
+
+---
+
+## [Session: 2026-12-05 16:35 JST (Antigravity)] 条件A（SERIALIZE_SUBMISSIONS=1）での TASK-002-01 再試行結果と実装レビュー記録
+
+- **担当AI**: Antigravity (Claude Sonnet 5.5 系モデル / 正確なビルド・バージョン番号は実行環境から取得できないため記載不可)
+- **議論テーマ**: `-b 1024 -ub 512` のまま `GGML_VK_SERIALIZE_SUBMISSIONS=1` を付与した条件 A での `TASK-002-01` 再試行結果、`implementer1` 成果物の独立レビュー、およびクラッシュ不在の確度の整理
+- **前提確認**:
+  - `AGENTS.md` 全文、`doc/handover.md`（同期元: `2026-12-05 11:20 JST` セッション）、および `doc/devlog-0001.md` の直近セッション（`2026-12-05 11:20 JST`）を確認した。過去の既記録セクションは `AGENTS.md` と `doc/handover.md` に集約済みのため再読していない。
+  - `herdr` による実行中のペイン観測（コンテキスト使用量・状態）、`git diff`、`npm test` / `prettier --check` / `npm run lint` の独立実行結果、およびユーザーの口頭報告を確認した。再試行の応答先頭 3 行コードブロック・所要時間・`llama-server` ログ原本は、ユーザーが OpenCode ペインを別セッション（挨拶のみ）へ切り替えた後に確認したため、いずれも参照できていない。
+- **関連コミット**: `feat/formatter-unit-tests` ブランチ `ae5e5e2`（追記テスト）、`main` は未コミット（基準コミット: `9b9b5ae`、ローカルのみ・未プッシュ）
+- **変更ファイル**: `doc/devlog-0001.md`, `doc/handover.md`（`tests/formatter.test.js` は別ブランチ側）
+
+### 事実・提案・未解決課題
+
+- **[FACT-20261205-12]** ユーザーが `GGML_VK_SERIALIZE_SUBMISSIONS=1` 付きで `llama-server` を再起動したと報告した後（起動時の環境変数反映を示すログ行は未確認）、`/new` 後の `implementer1` へ `TASK-002-01`（照合番号 `B1`）を再送した。実行中の観測では OpenCode コンテキストが `15.5K (47%)` に達し、従来の停止点 `n_tokens = 7,168` を越えて検証コマンド実行まで進み、この間 `/health` は `ok` を維持した。ただし `herdr agent prompt --wait` は 30 分でタイムアウトした（完了時刻・応答先頭 3 行は取得できていない）。ユーザーは「実行中に `device lost` はなかった」と報告した（根拠: `herdr` 観測、`/health` 結果、ユーザー報告）。
+- **[FACT-20261205-13]** ユーザー報告として、その後ユーザーが何も操作していないにもかかわらず `llama-server` が停止していた。停止時のログ内容（`device lost` 等の有無・終了理由）は未確認であり、原因は不明である（根拠: ユーザー報告のみ）。
+- **[FACT-20261205-14]** 成果物 `tests/formatter.test.js` への追記 106 行は、`src/`・`package.json`・`doc/` を変更せず、独立実行で `npm test` 21/21 pass、`prettier --check tests/formatter.test.js` OK、`npm run lint` 終了コード 0 であった。指定 4 グループ（`toHalfWidthDigits` / `normalizeDateYyyyMmDd` / `formatDateSlash` / `sanitizeCompanyName`・`sanitizeDocumentTitle`）を網羅していた。軽微指摘: 各 `describe` で `loadFormatter()` を重複呼び出ししている点、テスト名の「漢字」に対応するケースがない点。また `npm run format:check` は `tests/` を対象にしていない。`feat/formatter-unit-tests` に `ae5e5e2` としてコミットした（根拠: `git diff` および各コマンドの実行結果）。
+- **[PROPOSAL]** 根拠: `[FACT-20261205-12]`。条件 A（`-ub 512` 維持 + `GGML_VK_SERIALIZE_SUBMISSIONS=1`）は、従来の停止点を越えて 15.5K まで走行できたため効果がある可能性があるが、環境変数の反映未確認・再現 1 回・原因不明の後続停止（`[FACT-20261205-13]`）があるため、効果ありとは確定せず、`AGENTS.md` への昇格は見送る。`package.json` の `format` / `format:check` に `tests/` を含める改善は別途検討する（根拠なし・要検証）。
+- **[OPEN]**
+  - **Q-20261205-05**: 実行後に無操作で `llama-server` が停止した原因の特定（ログ末尾の終了理由、プロセス消滅かモデル解放のみか、`--sleep-idle-seconds 1800` による待機中のモデル解放との関係の可能性があるが未確認）。
+    - ステータス: Open（ユーザーによるログ確認待ち）
+    - 次アクション: ユーザーが停止時のログ末尾と、プロセス自体が消えていたかを確認して共有する。
+  - **Q-20261205-04**（更新）: 条件 A の効果確定には、環境変数反映の確認と複数回の再現が必要。`feat/formatter-unit-tests`（`ae5e5e2`）の残りテスト（全 14 メソッドのうち未着手分）は `implementer1` へ小粒度で続けるか `reviewer` 側で仕上げるかを選択する。
+    - ステータス: Open
+    - 次アクション: ユーザー判断を受けて継続する。
