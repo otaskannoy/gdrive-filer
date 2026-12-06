@@ -1047,3 +1047,71 @@
     - ステータス: Open（構成情報の記録と再現確認待ち）
     - 次アクション: ユーザーから Ryzen 側の起動オプション（`-b` / `-ub` / `-fa`）、GPU 型番、CUDA・ドライバ版、サーバーログ（prefill 速度と最終 `n_tokens`）を受領し、記録する。必要に応じて小タスクで再現を確認する。
   - `Q-20261205-05` / `Q-20261205-07`: 変更なし。
+
+---
+
+## [Session: 2026-12-06 13:41 JST (Antigravity)] FMV 側 implementer1（Qwen4-35B-A3B）での読み取り専用スモークテスト SMOKE-20261206-01 完走
+
+- **担当AI**: Antigravity (Gemini 4 Neon (High))
+- **議論テーマ**: ユーザーより動作可能になった旨の連絡を受けた FMV 側 `implementer1`（`Qwen4-35B-A3B (FMV)`）に対する読み取り専用スモークテスト `SMOKE-20261206-01`（照合番号 `C1`）の実施と独立検証
+- **前提確認**:
+  - `AGENTS.md` 全文、`doc/handover.md`（同期元: `2026-12-05 20:01 JST` セッション）、および `doc/devlog-0001.md` の直近セッション（`2026-12-05 17:50 JST`〜`20:01 JST`）を確認した。それ以前のセッションは `AGENTS.md` と `doc/handover.md` に集約済みのため、`grep` による参照箇所のみ確認し全文は再読していない。
+  - `src/Config.js` 全文（1〜204 行）、ローカル環境での `npm test` / `npm run lint` / `npm run format:check` 実行結果、`~/.config/opencode/opencode.json` のモデル定義（接続先アドレス等は記載しない）、`127.0.0.1:8080` の `/health`・`/props`・`/slots`、`herdr` 出力、`git status` を確認した。
+  - FMV 側 `llama-server` の起動オプション（バックエンド種別・`-b` / `-ub` / `-fa` 等）、GPU 型番、ドライバ版、およびサーバーログ原文は `/props` に含まれず未確認である。また Ryzen 側の `Q-20261205-08` 関連情報も未受領である。
+- **関連コミット**: 未コミット（基準コミット: `a58ee41`）
+- **変更ファイル**: `doc/devlog-0001.md`, `doc/handover.md`
+
+### 事実・提案・未解決課題
+
+- **[FACT-20261206-01]** 送信前確認時点でリポジトリは `main`（`a58ee41`、`origin/main` と一致、`git status --short` 空）、ローカルベースラインは `npm test` 46/46 pass（14 suites）・`npm run lint` 0 エラー・`npm run format:check` 合格だった。ペイン `w2:p2`（OpenCode 表示 `Build · Qwen4-35B-A3B (FMV) llama.cpp`、作業ディレクトリ `/mnt/c/Users/plk/Git/gdrive-filer`）を `implementer1` にリネームし、`agent_status: "idle"`・`state_change_seq: 46`、およびローカル `llama-server`（`build_info: b12977-1579b0254`, `model_alias: qwen4-35b-a3b`, `model_ftype: Q4_K - Medium`, `n_ctx: 32768`, `total_slots: 1`）の `/health: {"status":"ok"}`・`/slots` `is_processing: false` を確認した上で、`2026-12-06 13:16:41 JST` に読み取り専用スモークテスト `SMOKE-20261206-01`（照合番号 `C1`、`src/Config.js` の構造報告および `npm test` 実行、`--wait --timeout 900000`）を送信した（根拠: `herdr` 出力、`/health`・`/props`・`/slots` 応答、ローカルコマンド実行結果）。
+- **[FACT-20261206-02]** `herdr agent prompt --wait` は 15 分（`13:31:51 JST`）で `timeout` となったため、`AGENTS.md` 第 5.3.4 項に従い再送せず状態確認を行った。`13:32:34 JST` 時点で `implementer1` はエラー停止やリトライループに入らず `agent_status: "working"` のまま処理継続中であり、OpenCode 画面上は `src/Config.js` 読取と `npm test` 実行を完了した後の Compaction 要約表示（`15.0K (46%)`）が出ていた。`llama-server` の `/health` は `ok`、`/slots` は `is_processing: true` で `id_task: 1324`（`n_prompt_tokens: 15633`, `n_prompt_tokens_cache: 15048`, `n_prompt_tokens_processed: 581`）から `id_task: 1389`（`n_prompt_tokens: 16332`, `n_prompt_tokens_cache: 15629`, `n_prompt_tokens_processed: 191`）へ進行していた（根拠: `herdr agent get/read` 出力、`/health`・`/slots` 出力）。
+- **[FACT-20261206-03]** 再送せず `herdr agent wait implementer1 --timeout 900000` で追加待機したところ、6 分 8 秒後の `13:40:19 JST` に `agent_status: "done"`（`completion_seq: 62`, `state_change_seq: 62`, `pane_id: "w2:p2"`）で完走した。OpenCode 表示は `23m 27s · 4.7 tok/s`、終了時コンテキスト `16.1K (49%)` で、従来の Vulkan `ErrorDeviceLost` 停止点（`n_tokens` 7,168 / 12,074 / 14,970）を超える `n_prompt_tokens: 16332` 到達後も停止しなかった。完了後の `/health` は `{"status":"ok"}`、`/slots` は `is_processing: false`（`id_task: 2238`, `n_prompt_tokens: 16075`）、`git status --short` は完全に空だった（根拠: `herdr` 待機・取得・画面読取出力、`/health`・`/slots`、`git status`）。
+- **[FACT-20261206-04]** `herdr agent read implementer1 --source recent-unwrapped --lines 120` で回収した回答を `src/Config.js` 全文およびローカル `npm test` 結果と突合した結果は全項目一致だった。(1) 最終回答冒頭に `回答ID: SMOKE-20261206-01` / `状態: 完了` / `照合番号: C1` の 3 行あり（OpenCode の画面描画上はコードブロックのバッククォート囲みなし）、(2) `CONFIG.PROPERTY_KEYS` 9 件一覧が完全一致、(3) `CONFIG.EXCEL_HEADERS` 9 要素一覧が配列順で完全一致、(4) `ConfigService` 13 メソッド名一覧・定義行番号（75〜195 行）が完全一致（なお途中の Compaction 時メモでは 12 個から 13 個への数え直し記録あり）、(5) `npm test` 結果（`tests: 46, pass: 46, fail: 0, suites: 14`）が一致した（根拠: `src/Config.js`、`npm test` 出力、`herdr agent read` 出力）。
+- **[PROPOSAL]** 根拠: `[FACT-20261206-01]`〜`[FACT-20261206-04]`。FMV 側 `implementer1` は `n_prompt_tokens: 16332` を越えて読み取り専用スモークテストを完走したが、生成速度は `4.7 tok/s`（所要 23 分 27 秒）で `AGENTS.md` 第 5.2 節の読み取り系タイムアウト基準（15 分）を超過し、途中 Compaction も発生した。また FMV 側の設定変更内容および編集系タスクでの安定性は未検証のため、`AGENTS.md` 第 5.2 節の改訂は行わず、構成情報の受領と編集系小タスクでの再現確認を経て判断する（要検証）。
+- **[OPEN]**
+  - **Q-20261206-01**: FMV 側 `implementer1`（`Qwen4-35B-A3B (FMV)`）の設定変更内容の記録と、編集系タスク再現確認・待機タイムアウト基準（読み取り系 15 分の妥当性）の見直し要否。
+    - ステータス: Open
+    - 次アクション: ユーザーから FMV 側で変更した設定（バックエンド・起動オプション・GPU 型番・ドライバ版等）を受領して記録し、承認を得て実験ブランチ上で編集系小タスク（`TASK-002-01` 相当）での再現とタイムアウト基準を検証する。
+  - `Q-20261205-05` / `Q-20261205-07` / `Q-20261205-08`: 変更なし。
+
+---
+
+## [Session: 2026-12-06 16:04 JST (Antigravity)] FMV 側 implementer1 起動設定・ErrorDeviceLost 検証ログの記録
+
+- **担当AI**: Antigravity (Gemini 4 Neon (High))
+- **議論テーマ**: ユーザー提示の外部検証ログおよび起動スクリプトに基づく FMV 側 Vulkan 構成・`ErrorDeviceLost` 原因と二重対策の記録、および `AGENTS.md` 第 5.2 節改訂案の整理
+- **前提確認**:
+  - `AGENTS.md` 全文、`doc/handover.md`（同期元: `2026-12-06 13:41 JST` セッション）、および直前セッション（`doc/devlog-0001.md` の `2026-12-06 13:41 JST`）を確認した。
+  - ユーザー提示の `C:\Users\plk\Git\llm-knowledge-base\resources\benchmarks\local-llm-impl\server\start-qwen4-35B-A3B-vulkan.ps1` 全文（1〜159 行）および `C:\Users\plk\Git\llm-knowledge-base\experiments\local-llm-impl-bench-log.md` の前半（1〜283 行：冒頭要約の全 `[FACT]` / `[DECISION]` / `[CORRECTION]` / `[OPEN]`、および時刻順記録の序盤）を確認した。
+  - 同ログの 284 行以降および生データ（サーバーログ・`mem.csv` 等）、ならびに Ryzen 側（`Q-20261205-08`）の構成情報は未参照・未確認である。
+- **関連コミット**: 未コミット（基準コミット: `a58ee41`）
+- **変更ファイル**: `doc/devlog-0001.md`, `doc/handover.md`
+
+### 事実・提案・未解決課題
+
+- **[FACT-20261206-05]** ユーザー提示の起動スクリプトおよび検証ログにより、FMV 側 `implementer1` のハードウェア・ドライバ・起動設定を確認した。ハードウェア／環境は `FMV-WU2-K3`、Core Ultra 7（Arrow Lake）、Intel Arc 140T、RAM 64GB（63.5GB 表記）、Windows 11 Pro build 26300、`llama.cpp b12977`（`1579b0254`）Vulkan、`Qwen4-35B-A3B-UD-Q4_K_M` 2 分割、Intel グラフィックスドライバー `32.0.101.8247` → `32.0.101.9175`（2026-11-04 版、2026-12-06 09:34 更新）。`start-qwen4-35B-A3B-vulkan.ps1` の主要引数は `--device Vulkan0 --fit off -ngl 99 -fa auto --jinja --reasoning off --load-mode none --lazy-mode off -ot per_layer_token_embd=CPU --cache-ram 0 -t 6 -tb 12 --parallel 1 -c 32768 -b 1024 -ub 512 --sleep-idle-seconds 1800 --temp 0.7 --top-p 0.80 --top-k 20 --min-p 0.0 --presence-penalty 1.5 --repeat-penalty 1.0` で、既定環境変数は `GGML_VK_MAX_NODES_PER_SUBMIT=1`、`GGML_VK_SERIALIZE_SUBMISSIONS` は未設定（off）である（根拠: 提示ファイル 2 件）。
+- **[FACT-20261206-06]** `local-llm-impl-bench-log.md` の検証結果により、`ErrorDeviceLost` の引き金は「他プロセスが GPU を同時使用している状態での prefill」（Windows WER `LiveKernelEvent 141`、停止直前のコミット急膨張はリセット処理に伴う結果）と特定された。対策として `GGML_VK_MAX_NODES_PER_SUBMIT=1` で Edge WebGPU 連続負荷下でも累計約 133 分停止 0 回（温度 0 の出力は基準構成と 1 文字も違わず一致）、さらに Intel ドライバ `32.0.101.9175` 更新後には対策なしでも同負荷下で約 83 分（最大 24,576 トークン）停止 0 回が確認された。ユーザー判断（案 A）として新ドライバ＋`GGML_VK_MAX_NODES_PER_SUBMIT=1` の二重対策を既定採用しており（生成約 4.5 tok/s、`serialize=1` 併用は約 3 tok/s まで落ちるため既定 off）、必要時は `-MaxNodesPerSubmit 0` で切替可能である（根拠: `local-llm-impl-bench-log.md` 1〜126 行）。
+- **[FACT-20261206-07]** 直前セッション（`FACT-20261206-03`）で観測した `SMOKE-20261206-01` の実測（`4.7 tok/s`・所要 23 分 27 秒・`n_prompt_tokens: 16332` 到達・停止 0 回）は、案 A（Intel ドライバ `32.0.101.9175` ＋ `GGML_VK_MAX_NODES_PER_SUBMIT=1`）のベンチマーク上の生成速度目安（約 4.5 tok/s）と整合している（根拠: `FACT-20261206-03`、`FACT-20261206-06`）。
+- **[PROPOSAL]** 根拠: `FACT-20261206-03`, `FACT-20261206-05`〜`07`。`AGENTS.md` 第 5.2 節の改訂候補として、(1) FMV Vulkan 構成での `ErrorDeviceLost` 原因（他プロセスの GPU 同時使用）と確定対策（Intel ドライバ `32.0.101.9175` ＋ `GGML_VK_MAX_NODES_PER_SUBMIT=1`、`GGML_VK_SERIALIZE_SUBMISSIONS` は off）の明記、(2) 生成約 4.5〜4.7 tok/s 前提でのタイムアウト基準見直し（読み取り系: 現行 15 分 → 25〜30 分目安、編集・検証系: 現行 30〜40 分 → 45〜60 分目安）、を提案する（要検証・ユーザー承認および編集系再現確認後に改訂）。
+- **[OPEN]**
+  - **Q-20261206-01**（更新）: FMV 側 `implementer1` 構成・原因・対策の記録は完了。残作業は実験ブランチでの編集系小タスク（`TASK-002-01` 相当）再現確認と、ユーザー承認に基づく `AGENTS.md` 第 5.2 節改訂の実施。
+    - ステータス: Open（ユーザー確認待ち）
+    - 次アクション: ユーザーの指示に従い、実験ブランチでの編集系小タスク再現確認または `AGENTS.md` 第 5.2 節改訂を行う。
+  - `Q-20261205-05` / `Q-20261205-07` / `Q-20261205-08`: 変更なし。
+
+---
+
+## [Session: 2026-12-06 16:08 JST (Antigravity)] Qwen4 タスク切替時の /new 必須ルールを AGENTS.md へ昇格
+
+- **担当AI**: Antigravity (Gemini 4 Neon (High))
+- **議論テーマ**: ユーザーから明示された Qwen4（`implementer1`）使用時のタスク切替ごとの `/new` 必須運用の `AGENTS.md` への明文化
+- **前提確認**:
+  - `AGENTS.md` 第 5.2〜5.3 節、`doc/handover.md`（同期元: `2026-12-06 16:04 JST` セッション）、および直前セッション（`doc/devlog-0001.md` の `2026-12-06 16:04 JST`）を確認した。
+  - `doc/devlog-0001.md` のそれ以前のセッション全文は直前の引き継ぎに集約済みのため再読していない。
+- **関連コミット**: 未コミット（基準コミット: `a58ee41`）
+- **変更ファイル**: `AGENTS.md`, `doc/devlog-0001.md`, `doc/handover.md`
+
+### 事実・決定記録
+
+- **[FACT-20261206-08]** ユーザーより「Qwen4を使う場合は、タスクを切り替えるたびに /new がお約束です。」との明示指示を受けた（根拠: ユーザー明示指示）。
+- **[DECISION]** `FACT-20261206-08` に基づき、これまで第 5.2 節で「チャンクごとの `/new` 切替」とのみ記していた運用を明確な必須制約として昇格し、`AGENTS.md` 第 5.2 節（「タスク切替ごとの `/new` 必須」）および第 5.3 節手順 1（「タスクを切り替える場合は送信前に必ず `/new` で新規セッションへ切り替える」）へ追記した。第 5.2 節の既存 `ErrorDeviceLost` 記述の改訂要否は引き続き `Q-20261206-01` としてユーザー確認待ちに留める。

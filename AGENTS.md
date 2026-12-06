@@ -152,6 +152,7 @@
 
 ### 5.2 ローカル LLM（`implementer1`）向け設計・タイムアウト基準
 - **直列実行（`--parallel 1`）**: 未解決の依頼は同時に 1 件のみ送信する。
+- **タスク切替ごとの `/new` 必須**: Qwen4（`implementer1`）を使用する場合は、前タスクの会話コンテキストを持ち越さないため、タスクを切り替えるたびに必ず `/new` を実行してから新しい依頼を送信する。
 - **小粒度分割基準（Compaction 回避）**:
   - 1 回の依頼は「1〜2 ファイル変更・単一目的・3〜5 メソッド単位分割・チャンクごとの `/new` 切替」（長大ファイル読込や全面新規実装を避ける）を維持する。これは **Compaction（会話要約）回避策としてのみ** 有効であり、Vulkan `ErrorDeviceLost` 対策にはならない。
 - **Vulkan `ErrorDeviceLost` 制約（2026-12-05 検証結果）**:
@@ -163,7 +164,7 @@
   - 正確性最優先・遅さ許容方針に基づき、`herdr agent prompt ... --wait --timeout <ms>` の待機上限は読み取り系 **15 分（`900000ms`）**、編集・検証系 **30〜40 分（`1800000`〜`2400000ms`）** を基準とし、`--sleep-idle-seconds 1800`（30 分無通信解放）後の初回はモデル再ロード時間も考慮する。
 
 ### 5.3 Herdr 0.9.5 実行手順と一時ファイル隔離
-1. **開始・送信前照合**: 対象 Git 作業ツリー・ブランチ・開始コミット・未コミット差分を確認し、`herdr agent get implementer1` で接続先・`pane_id`・`foreground_cwd`・`agent_status`（`idle` または `done` のみ送信可）・`completion_seq` を記録・照合する。
+1. **開始・送信前照合**: 対象 Git 作業ツリー・ブランチ・開始コミット・未コミット差分を確認し、`herdr agent get implementer1` で接続先・`pane_id`・`foreground_cwd`・`agent_status`（`idle` または `done` のみ送信可）・`completion_seq` を記録・照合する。また、タスクを切り替える場合は送信前に必ず `/new` で新規セッションへ切り替える。
 2. **作業ツリー外への隔離**: 依頼文、送信状態記録、標準出力／標準エラーログ、結果・締め退避用の一時記録は Git 作業ツリー外（`/tmp/gdrive-filer-herdr/`）または `.gitignore` 済みの `.herdr-tmp/` に保存し、未追跡ファイルとして差分へ混入させない。
 3. **送信・待機・回答回収**: `herdr agent prompt implementer1 ... --wait --timeout <ms>` 完了後、`herdr agent get implementer1` で `pane_id` 一致と `completion_seq` 前進を確認し、`herdr agent read implementer1 --source recent-unwrapped --lines 120` で先頭 3 行と回答本文を一意に回収する。
 4. **異常時の保留**: `blocked` / `unknown` / `agent_prompt_stalled` / `timeout` / `pane_id` 変化が起きた場合は再送せず、送信試行記録とペイン画面（待機中は `--source visible`）を照合して待機または人間へ引き継ぐ。`ErrorDeviceLost` が一度発生すると `llama-server` プロセスが生存していても `Vulkan0` が毒性状態となり後続リクエストが即死（`vk::Queue::submit: ErrorDeviceLost`）するため **`llama-server` の再起動が必須** である。また OpenCode が `ETIMEDOUT` / `ECONNRESET` / `ErrorDeviceLost` リトライループに入った場合は `herdr agent send-keys implementer1 esc esc`（短時間の 2 連打。単発 `esc` では中断しない場合がある）でリトライを停止し、作業ツリー未変更を確認して人間へ報告する。
