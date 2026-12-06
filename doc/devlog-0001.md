@@ -1115,3 +1115,28 @@
 
 - **[FACT-20261206-08]** ユーザーより「Qwen4を使う場合は、タスクを切り替えるたびに /new がお約束です。」との明示指示を受けた（根拠: ユーザー明示指示）。
 - **[DECISION]** `FACT-20261206-08` に基づき、これまで第 5.2 節で「チャンクごとの `/new` 切替」とのみ記していた運用を明確な必須制約として昇格し、`AGENTS.md` 第 5.2 節（「タスク切替ごとの `/new` 必須」）および第 5.3 節手順 1（「タスクを切り替える場合は送信前に必ず `/new` で新規セッションへ切り替える」）へ追記した。第 5.2 節の既存 `ErrorDeviceLost` 記述の改訂要否は引き続き `Q-20261206-01` としてユーザー確認待ちに留める。
+
+---
+
+## [Session: 2026-12-06 17:43 JST (Antigravity)] FMV 二重対策環境での TASK-002-01-FMV（attempt 7相当）82分タイムアウト・Compaction再帰の記録
+
+- **担当AI**: Antigravity (Gemini 4 Neon (High))
+- **議論テーマ**: FMV Vulkan 二重対策環境（Intel ドライバ `32.0.101.9175` ＋ `GGML_VK_MAX_NODES_PER_SUBMIT=1`）およびタスク切替 `/new` 必須運用下での編集系小タスク `TASK-002-01-FMV`（照合番号 `D1`）再現試験結果と停止原因の記録
+- **前提確認**:
+  - `AGENTS.md` 全文（`3f2a995` 反映版）、`doc/handover.md`（同期元: `2026-12-06 16:08 JST` セッション）、および直近セッション（`2026-12-06 16:04 JST`・`16:08 JST`）を確認した。過去の既記録セクション全文は再読していない。
+  - `herdr` 実行結果・待機タイムアウト結果・中断後回収出力（`/tmp/gdrive-filer-herdr/TASK-002-01-FMV/aborted_unwrapped.txt`）、`127.0.0.1:8080` の `/health`・`/slots`、`git status`・`git diff`・`git branch` を確認した。
+  - FMV 側 `llama-server` のコンソールログ原文および Ryzen 側（`Q-20261205-08`）の構成情報は未確認である。
+- **関連コミット**: 未コミット（基準コミット: `3f2a995`）
+- **変更ファイル**: `doc/devlog-0001.md`, `doc/handover.md`
+
+### 事実・提案・未解決課題
+
+- **[FACT-20261206-09]** 現行記録を `main`（`3f2a995`）へコミットした上で、`e482446`（従来 `TASK-002-01` attempt 1〜6 と同一ベース）から実験ブランチ `exp/task-002-01-fmv-rerun` を作成し、`implementer1`（`w2:p2`, `Qwen4-35B-A3B (FMV)`）へ `/new` を送信して新規セッション化を確認した。さらに `--sleep-idle-seconds 1800` 後の `/slots` 問い合わせによるモデル再ロード完了（47 秒、`{"status":"ok"}`・`is_processing: false`）を確認した上で、`2026-12-06 16:18:31 JST` に `TASK-002-01-FMV`（照合番号 `D1`、`tests/formatter.test.js` 末尾への 4 グループ追記、`--wait --timeout 3600000`）を送信した（根拠: `herdr` 出力、`/health`・`/slots`、`git` 出力）。
+- **[FACT-20261206-10]** 初回 60 分待機（`17:18:46 JST`）および追加 20 分待機（`17:40:36 JST`、送信から計約 82 分）がいずれも `timeout` となった。全区間を通じて `llama-server` は `/health: {"status":"ok"}` を維持し `ErrorDeviceLost` による停止・リトライループは 0 回だった一方、画面観測では `17:19` 時点（`id_task: 9568`, `n_prompt_tokens: 15896`, `n_decoded: 1333`, `Preparing edit…`）から `17:41` 時点（`id_task: 13910`, `n_prompt_tokens: 14958`, `n_decoded: 311`, 別の Compaction 要約後に再び `Preparing edit…`）へと Compaction と編集生成を繰り返しており、`git status --short` および `git diff --stat` は終始空（ディスク未書込）だった（根拠: `herdr agent get/read`、`/health`・`/slots`、`git` 出力）。
+- **[FACT-20261206-11]** `17:41 JST` 以降に `herdr agent send-keys implementer1 esc esc` で安全停止し、`agent_status: "done"`（`completion_seq: 95`）、`/health: {"status":"ok"}`、`/slots: is_processing: false`、作業ツリークリーンを確認した。`recent-unwrapped` の末尾表示は `1h 23m · 3.8 tok/s`（interrupted）だった。また回収ログ（`aborted_unwrapped.txt`）から、初回 `edit` 試行が `oldString` 不一致（`tests/formatter.test.js` 末尾行の不一致）で失敗した後に同ファイルと `src/Formatter.js` を再読込し、`Compaction · 20.2K in · 993 out`（少なくとも 2 回目の Compaction）が発生して編集ツール入力を再生成し続けていたことが判明した。その後 `main`（`3f2a995`）へ復帰し、空の `exp/task-002-01-fmv-rerun` を削除した（根拠: `herdr` 回収ログ、`/health`・`/slots`、`git` 出力）。
+- **[PROPOSAL]** 根拠: `FACT-20261206-09`〜`11`。FMV 二重対策（Intel ドライバ `32.0.101.9175` ＋ `GGML_VK_MAX_NODES_PER_SUBMIT=1`）は 82〜83 分連続稼働しても `ErrorDeviceLost` を起こさず GPU 安定性自体は確認できた。しかし `3.8〜4.7 tok/s` 環境では、`edit` の 1 回のやり直しやファイル再読込で OpenCode コンテキストが 20K に達して Compaction が発生すると、実用時間内（80 分超）に 4 グループ一括編集を完了できない。よって `AGENTS.md` 第 5.2 節での編集系委譲全面再開は見送り、次方針として (a) 1〜2 グループ・行範囲明示の極小編集への再分割検証、(b) FMV は読み取り・極小修正専用とし、まとまった編集系タスクは Ryzen CUDA へ寄せる、(c) FMV で `-MaxNodesPerSubmit 0`（新ドライバ単独、約 7 tok/s）での挙動比較、の選択をユーザーへ確認する（要検証）。
+- **[OPEN]**
+  - **Q-20261206-01**（更新）: FMV 二重対策下での 82 分無停止（`ErrorDeviceLost` 0 回）は確認済みだが、`TASK-002-01-FMV`（4 グループ一括）は `edit` 失敗→再読込→Compaction 再帰と生成速度（`3.8 tok/s`）により未完了。`AGENTS.md` 第 5.2 節の改訂方針および次検証（極小分割 / Ryzen 運用 / `-MaxNodesPerSubmit 0`）はユーザー判断待ち。
+    - ステータス: Open（ユーザー方針確認待ち）
+    - 次アクション: ユーザーへ上記 3 案を提示し、選択された方針で検証または `AGENTS.md` 5.2 改訂を進める。
+  - `Q-20261205-05` / `Q-20261205-07` / `Q-20261205-08`: 変更なし。
