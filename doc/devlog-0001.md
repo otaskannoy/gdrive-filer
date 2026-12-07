@@ -1184,3 +1184,22 @@
 - **[FACT-20261207-05]** ユーザーより、前セッションの提案（`AGENTS.md` 第 5.2 節の FMV 64K 構成改訂、`Q-20261206-01` クローズ、および記録コミット）に対し「コミットして」との承認指示を受けた（根拠: ユーザー明示指示）。
 - **[DECISION]** `FACT-20261207-01`〜`05` に基づき、`AGENTS.md` 第 5.1 節（`-c 65536`）および第 5.2 節を FMV Vulkan 64K 確定構成（Intel ドライバ `32.0.101.9175` ＋ `GGML_VK_MAX_NODES_PER_SUBMIT=1` ＋ `GGML_VK_DISABLE_COOPMAT=1`、`GGML_VK_SERIALIZE_SUBMISSIONS` off、`n_ctx=65536`）へ改訂し、タスク切替 `/new` 必須＋小粒度分割を前提に編集系委譲を再開した。待機タイムアウト基準も実測（読み取り 13m45s / 編集 20m7s）に合わせて読み取り系 20〜25 分、編集・検証系 30〜40 分へ更新した。
 - **[RESOLVED: Q-20261206-01]** FMV 構成の確定内容・64K 比較検証・`AGENTS.md` 改訂が完了したため、`Q-20261206-01` をクローズする（長時間連続稼働のメモリ安定性は今後の実運用中で継続確認する）（根拠: `FACT-20261207-01`〜`05`、上記 `[DECISION]`）。
+
+---
+
+## [Session: 2026-12-07 22:49 JST (Antigravity)] レシートファイル名の金額末尾への「円」付与（implementer1 2チャンク実装・レビュー完了）
+
+- **担当AI**: Antigravity (Gemini 4 Neon (High))
+- **議論テーマ**: ユーザー指示「レシートのファイル名の金額に「円」をつけて」に対する仕様確定、`implementer1`（FMV 64K）への 2 チャンク分割委譲、独立検証、およびドキュメント更新・コミット
+- **前提確認**:
+  - `AGENTS.md` 全文、`doc/handover.md`（同期元: `2026-12-07 21:50 JST` セッション）、`README.md`、`src/Config.js`、`src/Formatter.js`、`src/BatchProcessor.js`、`tests/formatter.test.js`、および `ExcelService.js` / `NotificationService.js` / `DriveService.js` のファイル名参照箇所を確認した。
+  - GAS 実機（Google ドライブ上のリネーム・Excel 記帳）は本環境からは未確認であり、ローカル Node.js `vm` テストおよび静的解析で検証した。
+- **関連コミット**: `feat/receipt-filename-yen` ブランチへローカルコミット予定（基準コミット: `226e481`）
+- **変更ファイル**: `src/Config.js`, `src/Formatter.js`, `tests/formatter.test.js`, `README.md`, `AGENTS.md`, `doc/devlog-0001.md`, `doc/handover.md`
+
+### 事実・決定記録
+
+- **[FACT-20261207-06]** ユーザーより「レシートのファイル名の金額に「円」をつけて」との要求を受け、`main`（`226e481`）から `feat/receipt-filename-yen` を作成し、`implementer1`（FMV 64K 構成）へ 2 チャンクに分割して（各タスク前に `/new` を実施）実装を委譲した（根拠: ユーザー指示、`herdr` 実行結果）。
+- **[FACT-20261207-07]** Chunk 1（`TASK-003-01` / 照合番号 `G1`、送信 `21:58:46 JST`、所要 `16m 16s` / `5.2 tok/s` / コンテキスト `19.5K (30%)` / Compaction 0 回）で `src/Config.js`（`RENAMED_FILE_PATTERN` を `/^\d{8}-[^-]+-\d+円?(?:-[^-]+)?(?:_\d+)?\.(pdf|jpe?g)$/i` に更新）および `src/Formatter.js`（`buildUniqueFileName` で `title` 未指定時のみ `${dateYyyyMmDd}-${companyName}-${amount}円` へ変更し、書類形式・JSDoc を維持・整合）を実装した。独立レビューで差分が 2 ファイルのみかつ `npm run lint`・`npm run format:check` 合格を確認した（根拠: `git diff`、`herdr` 回収出力、各検証コマンド結果）。
+- **[FACT-20261207-08]** Chunk 2（`TASK-003-02` / 照合番号 `G2`、`/new` リセット後送信 `22:18:14 JST`、所要 `30m 13s` / `5.0 tok/s` / コンテキスト `33.3K (51%)` / Compaction 0 回）で `tests/formatter.test.js` に円ありレシート判定・不正形式除外（`100円円` / `abc円` / `円` のみ）・円付きレシート生成・重複連番・書類円なし維持のテストを追加・更新した。独立検証で `npm test` **48/48 pass**（14 suites, 0 fail）・`npm run lint` 0 エラー・`npm run format:check` 合格を確認した。続いて reviewer 側で `README.md`・`AGENTS.md` 第 4.2 節を更新した（根拠: `git diff`、各検証コマンド結果）。
+- **[DECISION]** `FACT-20261207-06`〜`08` に基づき、レシートのファイル名形式を `YYYYMMDD-会社名-金額円.拡張子`（書類形式は変更なし、`RENAMED_FILE_PATTERN` は既存円なしファイルとの後方互換を維持）として確定し、`feat/receipt-filename-yen` へコミットする。`main` マージおよび `clasp push` はユーザー判断とする。
