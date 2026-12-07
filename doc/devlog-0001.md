@@ -1203,3 +1203,19 @@
 - **[FACT-20261207-07]** Chunk 1（`TASK-003-01` / 照合番号 `G1`、送信 `21:58:46 JST`、所要 `16m 16s` / `5.2 tok/s` / コンテキスト `19.5K (30%)` / Compaction 0 回）で `src/Config.js`（`RENAMED_FILE_PATTERN` を `/^\d{8}-[^-]+-\d+円?(?:-[^-]+)?(?:_\d+)?\.(pdf|jpe?g)$/i` に更新）および `src/Formatter.js`（`buildUniqueFileName` で `title` 未指定時のみ `${dateYyyyMmDd}-${companyName}-${amount}円` へ変更し、書類形式・JSDoc を維持・整合）を実装した。独立レビューで差分が 2 ファイルのみかつ `npm run lint`・`npm run format:check` 合格を確認した（根拠: `git diff`、`herdr` 回収出力、各検証コマンド結果）。
 - **[FACT-20261207-08]** Chunk 2（`TASK-003-02` / 照合番号 `G2`、`/new` リセット後送信 `22:18:14 JST`、所要 `30m 13s` / `5.0 tok/s` / コンテキスト `33.3K (51%)` / Compaction 0 回）で `tests/formatter.test.js` に円ありレシート判定・不正形式除外（`100円円` / `abc円` / `円` のみ）・円付きレシート生成・重複連番・書類円なし維持のテストを追加・更新した。独立検証で `npm test` **48/48 pass**（14 suites, 0 fail）・`npm run lint` 0 エラー・`npm run format:check` 合格を確認した。続いて reviewer 側で `README.md`・`AGENTS.md` 第 4.2 節を更新した（根拠: `git diff`、各検証コマンド結果）。
 - **[DECISION]** `FACT-20261207-06`〜`08` に基づき、レシートのファイル名形式を `YYYYMMDD-会社名-金額円.拡張子`（書類形式は変更なし、`RENAMED_FILE_PATTERN` は既存円なしファイルとの後方互換を維持）として確定し、`feat/receipt-filename-yen` へコミットする。`main` マージおよび `clasp push` はユーザー判断とする。
+
+---
+
+## [Session: 2026-12-07 22:54 JST (Antigravity)] feat/receipt-filename-yen の main マージ・origin/main プッシュ・clasp push 完了
+
+- **担当AI**: Antigravity (Gemini 4 Neon (High))
+- **議論テーマ**: ユーザー指示「clasp pushまで実行して」に基づく `feat/receipt-filename-yen` の `main` マージ・`origin/main` プッシュ・GAS への `clasp push` 反映
+- **前提確認**:
+  - `AGENTS.md` 第 4.1 節（`rootDir: "src"` により `doc/` 等は `clasp push` 対象外）、`doc/handover.md`（同期元: `2026-12-07 22:49 JST` セッション）、および直前セッション（`2026-12-07 22:49 JST`）を確認した。
+  - `git` 実行結果および `clasp push` 出力を確認した。GAS 実機（Google ドライブ上のトリガー・手動バッチ実行）は未実施である。
+- **関連コミット**: マージコミット `36887fe`（`main`、本記録は追加コミット・プッシュ予定）
+- **変更ファイル**: `doc/devlog-0001.md`, `doc/handover.md`
+
+### 事実記録
+
+- **[FACT-20261207-09]** ユーザー指示に基づき、`feat/receipt-filename-yen`（`9f2dc92`）を `main` へマージ（`36887fe`）して `origin/main` へプッシュし、ローカルブランチ `feat/receipt-filename-yen` を削除した。続いて `clasp push`（`--force` なし）を実行し、`src/appsscript.json` および `src/*.js` の計 9 ファイルが GAS へ正常反映されたことを確認した（`Pushed 9 files at 10:54:37 PM.`, exit code 0）。次は GAS 実機でのリネームおよび Excel 記帳確認となる（根拠: `git` 出力、`clasp push` 出力）。
