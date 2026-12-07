@@ -1140,3 +1140,47 @@
     - ステータス: Open（ユーザー方針確認待ち）
     - 次アクション: ユーザーへ上記 3 案を提示し、選択された方針で検証または `AGENTS.md` 5.2 改訂を進める。
   - `Q-20261205-05` / `Q-20261205-07` / `Q-20261205-08`: 変更なし。
+
+---
+
+## [Session: 2026-12-07 21:48 JST (Antigravity)] FMV 側 implementer1 の 64K（n_ctx=65536）変更後比較検証（32K vs 64K）
+
+- **担当AI**: Antigravity (Gemini 4 Neon (High))
+- **議論テーマ**: FMV 側 `implementer1` のコンテキスト上限を `32768` から `65536` へ変更した構成における Compaction 回数・応答速度・完走可否の比較検証
+- **前提確認**:
+  - `AGENTS.md` 全文、`doc/handover.md`（同期元: `2026-12-06 17:43 JST` セッション）、および直近セッション（`2026-12-06 17:43 JST`）を確認した。過去の既記録セクション全文は再読していない。
+  - `C:\Users\plk\Git\llm-knowledge-base\resources\benchmarks\local-llm-impl\server\start-qwen4-35B-A3B-vulkan.ps1` の冒頭（1〜40 行）、`~/.config/opencode/opencode.json` のプロバイダ定義（接続先アドレスは記載しない）、`127.0.0.1:8080` の `/health`・`/props`・`/slots`、`herdr` 実行・回収出力、`git diff`、`npm test` / `npm run lint` / `npx prettier --check tests/formatter.test.js` の実測結果を確認した。
+  - FMV 側 `llama-server` のコンソールログ原文、長時間の連続稼働におけるメモリ急膨張の有無、および Ryzen 側（`Q-20261205-08`）の構成情報は未確認である。
+- **関連コミット**: `exp/task-002-01-fmv-64k` ブランチ `adb2a96`（成果物保存のみ、`main` へは取り込まない）。本記録は未コミット（基準コミット: `bb0ca11`）
+- **変更ファイル**: `doc/devlog-0001.md`, `doc/handover.md`
+
+### 事実・提案・未解決課題
+
+- **[FACT-20261207-01]** ユーザーによるコンテキスト拡張設定の反映状況を確認した。`~/.config/opencode/opencode.json` の `llama.cpp`（`Qwen4-35B-A3B (FMV)`）は `limit.context: 65536`、`127.0.0.1:8080` の `/props` および `/slots` は `n_ctx: 65536`（`build_info: b12977-1579b0254`, `model_alias: qwen4-35b-a3b`, `total_slots: 1`, `/health: {"status":"ok"}`）となっていた。また `start-qwen4-35B-A3B-vulkan.ps1` 冒頭（2026-12-07 更新分）では、`-c 65536`、ページファイル C: 固定 16GB〜32GB、`GGML_VK_MAX_NODES_PER_SUBMIT=1`、`GGML_VK_DISABLE_COOPMAT=1`（既定）、`GGML_VK_SERIALIZE_SUBMISSIONS` off が設定されていた（根拠: `opencode.json`、`/props`・`/slots`、起動スクリプト 1〜40 行）。
+- **[FACT-20261207-02]** ベンチ 1（読み取り専用 `SMOKE-20261207-01`、照合番号 `E1`、`main` `bb0ca11` 上、`2026-12-07 21:10:47 JST` 送信 → `21:24:44 JST` 完了）は、`herdr agent prompt --wait` 待機 **13 分 47 秒**（OpenCode 表示 **`13m 45s · 5.4 tok/s`**、終了時コンテキスト **`19.5K (30%)`**、`/slots` `n_prompt_tokens: 19520`）で完走した。**Compaction 発生は 0 回**、`/health: {"status":"ok"}`、`ErrorDeviceLost` 0 回、`git status --short` 空、冒頭 3 行および回答内容（`PROPERTY_KEYS` 9件、`EXCEL_HEADERS` 9要素、`ConfigService` 13メソッド、`npm test` 46/46）は全項目一致した。`32K` 時（`SMOKE-20261206-01`: `23m 27s · 4.7 tok/s`、Compaction 発生あり）と比較し、所要時間が約 41% 短縮された（根拠: `herdr` 実行・回収出力、`/health`・`/slots`、`src/Config.js`）。
+- **[FACT-20261207-03]** ベンチ 2（編集系 `TASK-002-01-FMV-64K`、照合番号 `F1`、`e482446` ベースの `exp/task-002-01-fmv-64k` 上、`/new` リセット確認後 `2026-12-07 21:26:56 JST` 送信 → `21:47:18 JST` 完了）は、`herdr agent prompt --wait` 待機 **20 分 9 秒**（OpenCode 表示 **`20m 7s · 5.5 tok/s`**、終了時コンテキスト **`24.1K (37%)`**、`/slots` `n_prompt_tokens: 24136`）で完走した。**Compaction 発生は 0 回**、`/health: {"status":"ok"}`、`ErrorDeviceLost` 0 回だった。`32K` 時（`TASK-002-01-FMV`: 82 分超タイムアウト・Compaction 2 回以上・ディスク書込 0 件）から劇的に改善し、Ryzen CUDA の初回完走（`31m 21s`）よりも短い時間で完了した（根拠: `herdr` 実行・回収出力、`/health`・`/slots`）。
+- **[FACT-20261207-04]** `TASK-002-01-FMV-64K` の独立検証では、応答冒頭 3 行（`回答ID: TASK-002-01-FMV-64K` / `状態: 完了` / `照合番号: F1`）、変更対象が `tests/formatter.test.js` のみ（+87 行、既存 2 グループ・5 テスト無変更、新規 4 グループ・11 件の `it` ブロック追加。なお実装担当は「追加テスト件数: 16件」と報告したが、16 件は既存 5 件を含む総テスト数であり新規追加は 11 件）、`npm test` 16/16 pass（6 suites, 0 fail）、`npm run lint` 終了コード 0、`npx prettier --check tests/formatter.test.js` 合格を確認した。成果物は `exp/task-002-01-fmv-64k`（`adb2a96`）へ保存し、`main`（`bb0ca11`）へ復帰した（根拠: `git diff`、各検証コマンド実行結果）。
+- **[PROPOSAL]** 根拠: `FACT-20261207-01`〜`04`。`n_ctx` を `32768` から `65536` へ拡張したことで、両ベンチマーク（19.5K・24.1K）とも OpenCode の Compaction 閾値（32K 時は約 15K〜20K 付近で発動）に入らず **Compaction 0 回** となり、再要約とやり直しが消失して応答速度（`4.7→5.4 tok/s`、`3.8→5.5 tok/s`）および完了時間が大幅に改善した。これにより、ユーザー承認を得た上で `AGENTS.md` 第 5.2 節を「FMV Vulkan 64K 二重対策（Intel ドライバ `32.0.101.9175` ＋ `GGML_VK_MAX_NODES_PER_SUBMIT=1` ＋ `GGML_VK_DISABLE_COOPMAT=1`、`n_ctx=65536`）＋ タスク切替 `/new` 必須＋小粒度分割を前提に編集系委譲を再開（タイムアウト基準目安: 読み取り 20〜25 分、編集・検証 30〜40 分）」へ改訂し、`Q-20261206-01` をクローズすることを提案する（なお長時間連続稼働時のメモリ安定性は実運用を通じて継続確認する）。
+- **[OPEN]**
+  - **Q-20261206-01**（更新）: 64K 化による Compaction 回避・速度改善・`TASK-002-01` 完走は検証完了。`AGENTS.md` 第 5.2 節の改訂とクローズ（および記録コミット）についてユーザー承認待ち。長時間連続稼働時のメモリ急膨張有無は運用中に継続監視する。
+    - ステータス: Open（ユーザー承認待ち）
+    - 次アクション: ユーザーの指示を受け、`AGENTS.md` 第 5.2 節改訂・`Q-20261206-01` クローズ・ローカルコミットを行う。
+  - `Q-20261205-05` / `Q-20261205-07` / `Q-20261205-08`: 変更なし。
+
+---
+
+## [Session: 2026-12-07 21:50 JST (Antigravity)] AGENTS.md 第 5.2 節の FMV 64K 改訂と Q-20261206-01 クローズ
+
+- **担当AI**: Antigravity (Gemini 4 Neon (High))
+- **議論テーマ**: ユーザー承認に基づく `AGENTS.md` 第 5.1〜5.2 節の FMV 64K 構成反映・編集系委譲再開・タイムアウト基準改訂、`Q-20261206-01` クローズ、およびローカルコミット
+- **前提確認**:
+  - `AGENTS.md` 第 5.1〜5.2 節、`doc/handover.md`（同期元: `2026-12-07 21:48 JST` セッション）、および直前セッション（`2026-12-07 21:48 JST`）を確認した。過去の既記録セッション全文は再読していない。
+  - `exp/task-002-01-fmv-64k`（`adb2a96`）および `main`（`bb0ca11`）上の実測結果（`FACT-20261207-01`〜`04`）とユーザー明示指示を確認した。
+- **関連コミット**: 本セッションで `main` へローカルコミット予定（基準コミット: `bb0ca11`）
+- **変更ファイル**: `AGENTS.md`, `doc/devlog-0001.md`, `doc/handover.md`
+
+### 事実・解決記録・決定事項
+
+- **[FACT-20261207-05]** ユーザーより、前セッションの提案（`AGENTS.md` 第 5.2 節の FMV 64K 構成改訂、`Q-20261206-01` クローズ、および記録コミット）に対し「コミットして」との承認指示を受けた（根拠: ユーザー明示指示）。
+- **[DECISION]** `FACT-20261207-01`〜`05` に基づき、`AGENTS.md` 第 5.1 節（`-c 65536`）および第 5.2 節を FMV Vulkan 64K 確定構成（Intel ドライバ `32.0.101.9175` ＋ `GGML_VK_MAX_NODES_PER_SUBMIT=1` ＋ `GGML_VK_DISABLE_COOPMAT=1`、`GGML_VK_SERIALIZE_SUBMISSIONS` off、`n_ctx=65536`）へ改訂し、タスク切替 `/new` 必須＋小粒度分割を前提に編集系委譲を再開した。待機タイムアウト基準も実測（読み取り 13m45s / 編集 20m7s）に合わせて読み取り系 20〜25 分、編集・検証系 30〜40 分へ更新した。
+- **[RESOLVED: Q-20261206-01]** FMV 構成の確定内容・64K 比較検証・`AGENTS.md` 改訂が完了したため、`Q-20261206-01` をクローズする（長時間連続稼働のメモリ安定性は今後の実運用中で継続確認する）（根拠: `FACT-20261207-01`〜`05`、上記 `[DECISION]`）。

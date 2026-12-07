@@ -143,7 +143,7 @@
   - 共有記録（`doc/devlog-XXXX.md`, `doc/handover.md`）の更新（書き手は常に `reviewer` のみに固定）。
   - 許可された範囲でのローカルコミットおよび PR 作成。
   - 同一論点での指摘往復は最大 **3 回** を上限とし、合意できない場合や仕様判断が必要な場合は保留して人間へエスカレーションする。
-- **`implementer1`（OpenCode + `Qwen4-35B-A3B` `-fa auto` / `-c 32768` / 思考オフ / `--parallel 1`）**:
+- **`implementer1`（OpenCode + `Qwen4-35B-A3B` `-fa auto` / `-c 65536`（FMV 既定） / 思考オフ / `--parallel 1`）**:
   - 依頼された `src/*.js` 等への実装・修正、`npm run format:check`・`npm run lint`・Node.js `vm` 検証の実行。
   - 応答先頭に 3 行コードブロック（`回答ID: <依頼ID>` / `状態: 完了|判断待ち|未完了` / `照合番号: <照合番号>`）を記し、変更範囲・検証結果・未確認事項を返却する。
   - 共有記録（`doc/devlog-XXXX.md`, `doc/handover.md`）および Git 操作（`commit` / `push` / `checkout` 等）は原則行わない（依頼文に `実装担当が書いてよい共有記録: なし` を明記する）。
@@ -155,13 +155,14 @@
 - **タスク切替ごとの `/new` 必須**: Qwen4（`implementer1`）を使用する場合は、前タスクの会話コンテキストを持ち越さないため、タスクを切り替えるたびに必ず `/new` を実行してから新しい依頼を送信する。
 - **小粒度分割基準（Compaction 回避）**:
   - 1 回の依頼は「1〜2 ファイル変更・単一目的・3〜5 メソッド単位分割・チャンクごとの `/new` 切替」（長大ファイル読込や全面新規実装を避ける）を維持する。これは **Compaction（会話要約）回避策としてのみ** 有効であり、Vulkan `ErrorDeviceLost` 対策にはならない。
-- **Vulkan `ErrorDeviceLost` 制約（2026-12-05 検証結果）**:
-  - 現構成（`Qwen4-35B-A3B` / Vulkan / `-b 1024`）では、初回 prefill 中の `ErrorDeviceLost` を `GGML_VK_SERIALIZE_SUBMISSIONS=1`（条件 A、`-ub 512`）でも `-ub 256`（条件 B）でも防げなかった。停止時のサーバー側 `n_tokens` は 7,168 / 14,970 / 12,074 と一定せず、トークン数の閾値では安全ラインを引けない。
-  - よって現構成の `implementer1` は、初回 prefill が約 7K を超える依頼（`/new` 直後の OpenCode 基本プロンプトだけで超える）では停止しうる前提で扱い、**編集系タスクの委譲は保留** する。読み取り系の小タスクに限る場合も停止を想定する。
-  - コンテキスト量の判断は OpenCode の表示値ではなく `llama-server` ログの `n_tokens` で行う（表示はサーバー側より約 2.7K 少ない）。
-  - **再開時の検証順序**: 開始前に GPU 型番とドライバ版を記録し、(1) SYCL バックエンド (2) `-fa` オフ (3) `-ub 128` の順に試す。`-ub` 半減は prefill を約 24 → 14 tokens/s に落とすが停止は防げない。
+- **FMV Vulkan 構成と `ErrorDeviceLost` 対策（2026-12-06〜07 確定）**:
+  - 従来の Vulkan `ErrorDeviceLost` の引き金は、他プロセスが GPU を同時使用している状態での prefill（Windows WER `LiveKernelEvent 141`、停止直前のコミット急膨張はリセット処理に伴う結果）と特定された。
+  - FMV 確定構成では Intel グラフィックスドライバー `32.0.101.9175` ＋ `GGML_VK_MAX_NODES_PER_SUBMIT=1` ＋ `GGML_VK_DISABLE_COOPMAT=1`（`GGML_VK_SERIALIZE_SUBMISSIONS` は既定 off）および `n_ctx=65536`（OpenCode `limit.context: 65536`）を適用する。64K 化により `SMOKE-20261207-01`（19.5K / 13 分 45 秒 / `5.4 tok/s`）および `TASK-002-01-FMV-64K`（24.1K / 20 分 7 秒 / `5.5 tok/s`）のいずれも Compaction 0 回・`ErrorDeviceLost` 0 回で完走した。
+  - よって **タスク切替ごとの `/new` 必須および小粒度分割を前提に、FMV 構成での編集系委譲を再開** する（なお長時間連続稼働時のメモリ安定性は運用を通じて継続監視する）。
+  - コンテキスト量の判断は OpenCode の表示値ではなく `llama-server` 側の `n_tokens` / `n_prompt_tokens` で行う（表示はサーバー側より約 2.7K 少ない）。
+  - 万一 `ErrorDeviceLost` が再発した場合の残確認候補は (1) SYCL バックエンド (2) `-fa` オフ (3) `-ub 128` の順とする。
 - **待機タイムアウトと再ロード**:
-  - 正確性最優先・遅さ許容方針に基づき、`herdr agent prompt ... --wait --timeout <ms>` の待機上限は読み取り系 **15 分（`900000ms`）**、編集・検証系 **30〜40 分（`1800000`〜`2400000ms`）** を基準とし、`--sleep-idle-seconds 1800`（30 分無通信解放）後の初回はモデル再ロード時間も考慮する。
+  - 正確性最優先・遅さ許容方針に基づき、`herdr agent prompt ... --wait --timeout <ms>` の待機上限は読み取り系 **20〜25 分（`1200000`〜`1500000ms`）**、編集・検証系 **30〜40 分（`1800000`〜`2400000ms`）** を基準とし、`--sleep-idle-seconds 1800`（30 分無通信解放）後の初回はモデル再ロード時間（約 40〜50 秒）も考慮する。
 
 ### 5.3 Herdr 0.9.5 実行手順と一時ファイル隔離
 1. **開始・送信前照合**: 対象 Git 作業ツリー・ブランチ・開始コミット・未コミット差分を確認し、`herdr agent get implementer1` で接続先・`pane_id`・`foreground_cwd`・`agent_status`（`idle` または `done` のみ送信可）・`completion_seq` を記録・照合する。また、タスクを切り替える場合は送信前に必ず `/new` で新規セッションへ切り替える。

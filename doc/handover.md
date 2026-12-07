@@ -2,10 +2,10 @@
 
 > 本ファイルは [AGENTS.md](../AGENTS.md) および `doc/devlog-XXXX.md` を一次資料（正本）とする最新引き継ぎサマリです（ステータス管理を包含）。矛盾がある場合は正本を優先してください。
 
-- **最終更新**: 2026-12-06 17:43 JST
+- **最終更新**: 2026-12-07 21:50 JST
 - **更新AI**: Antigravity (Gemini 4 Neon (High))
-- **同期元ログ**: `doc/devlog-0001.md` / `[Session: 2026-12-06 17:43 JST (Antigravity)] FMV 二重対策環境での TASK-002-01-FMV（attempt 7相当）82分タイムアウト・Compaction再帰の記録`
-- **基準コミット**: `3f2a995`（`main` はローカル先行 1 コミット、`origin/main` は `a58ee41`。実験ブランチ `exp/task-002-01-rerun` は `9e52082`）
+- **同期元ログ**: `doc/devlog-0001.md` / `[Session: 2026-12-07 21:50 JST (Antigravity)] AGENTS.md 第 5.2 節の FMV 64K 改訂と Q-20261206-01 クローズ`
+- **基準コミット**: `bb0ca11`（`main` 上にローカルコミット追加予定。実験ブランチ `exp/task-002-01-fmv-64k` は `adb2a96`、`exp/task-002-01-rerun` は `9e52082`）
 
 ---
 
@@ -14,7 +14,7 @@
 - **プロダクト状況**: 重複警告マーク（#14）・記帳明細通知（#13）・JST 統一（PR #17）・書類タイトル付きリネーム（PR #19）・通知メールのレシートフォルダリンク（PR #20）は `main`・GAS・実機確認まで完了。
 - **テスト基盤**: `tests/formatter.test.js` で `Formatter.js` 全 14 メソッドを網羅（46 件、`npm test` で実行）。シート TZ ≠ スクリプト TZ の異常系を含み、ホスト TZ 3 種で pass、欠陥注入 6 種をすべて検出。`format` / `format:check` / `lint` はいずれも `tests/` を対象に含む（ref: `devlog-0001 / FACT-20261205-23〜25, 27〜28`）。
 - **implementer1（ローカル LLM）**:
-  - FMV 側（`FMV-WU2-K3` / Intel Arc 140T / Vulkan `b12977`）は Intel ドライバ `32.0.101.9175` ＋ `GGML_VK_MAX_NODES_PER_SUBMIT=1`（`serialize` off）の二重対策を採用。`SMOKE-20261206-01` は `4.7 tok/s`（23 分 27 秒）で完走（ref: `FACT-20261206-01〜07`）。続く編集系 `TASK-002-01-FMV`（`e482446` ベース、`/new` 済み）では **83 分間 `ErrorDeviceLost` 0 回** で安定稼働したが、初回 `edit` の `oldString` 不一致→再読込→`Compaction`（`20.2K in`）再帰と生成速度（`3.8 tok/s`）により 82 分経過後もディスク未書込でタイムアウト・中断（ref: `FACT-20261206-09〜11`）。[AGENTS.md](../AGENTS.md) 第 5.2 節の編集系再開可否・次方針はユーザー判断待ち（`Q-20261206-01`）。
+  - FMV 側（Intel Arc / Vulkan `b12977`）は `n_ctx=65536` ＋ Intel ドライバ `32.0.101.9175` ＋ `GGML_VK_MAX_NODES_PER_SUBMIT=1` ＋ `GGML_VK_DISABLE_COOPMAT=1`（`serialize` off）構成で、読み取り系（`SMOKE-20261207-01`: 13m 45s / `5.4 tok/s`）・編集系（`TASK-002-01-FMV-64K`: 20m 7s / `5.5 tok/s`）とも Compaction 0 回・`ErrorDeviceLost` 0 回で完走・独立検証合格。これを受け [AGENTS.md](../AGENTS.md) 第 5.2 節を改訂し、タスク切替 `/new` 必須＋小粒度分割を前提に **編集系委譲を再開**（長時間稼働時のメモリ安定性は実運用中に継続確認）（ref: `FACT-20261207-01〜05`）。
   - Ryzen 7 PC の CUDA 構成では `TASK-002-01` を 1 回完走済み（31 分 21 秒、`16.7 tok/s`、実験ブランチ `9e52082` に保存のみ）（ref: `devlog-0001 / FACT-20261205-29〜32`, `Q-20261205-08`）。
   - `w2:p2` の名前はたびたび外れるため、送信前に `herdr agent rename w2:p2 implementer1` で確認する。また Qwen4 使用時は**タスク切替ごとに必ず `/new` を実行する**（ref: `FACT-20261206-08`）。
 - **バックログ（Open Issues）**: 将来スケール課題の `#5` のみ。
@@ -23,15 +23,14 @@
 
 ## 2. 直近の完了事項
 
-- FMV 二重対策環境で `TASK-002-01-FMV` を試験（83 分無停止・`ErrorDeviceLost` 0 回を確認、Compaction 再帰でタイムアウト中断・原因回収・クリーンアップ完了）（ref: `FACT-20261206-09〜11`）。
-- Qwen4 のタスク切替ごと `/new` 必須ルールを [AGENTS.md](../AGENTS.md) 第 5.2・5.3 節へ明文化し、`main`（`3f2a995`）へコミット（ref: `FACT-20261206-08`）。
-- `feat/formatter-unit-tests` を `main` へ直接マージ（`a5744b5`、ユーザー指示）（ref: `FACT-20261205-27`）。
+- [AGENTS.md](../AGENTS.md) 第 5.1〜5.2 節を FMV 64K 確定構成・編集系委譲再開・新タイムアウト基準（読み取り 20〜25 分／編集・検証 30〜40 分）へ改訂し、`Q-20261206-01` をクローズ（ref: `FACT-20261207-05`）。
+- FMV 側 `implementer1`（64K 構成）で読み取り系・編集系 `TASK-002-01` をともに Compaction 0 回で完走検証し、成果物を `exp/task-002-01-fmv-64k`（`adb2a96`）へ保存（ref: `FACT-20261207-01〜04`）。
+- Qwen4 のタスク切替ごと `/new` 必須ルールを [AGENTS.md](../AGENTS.md) 第 5.2・5.3 節へ明文化（`3f2a995`）（ref: `FACT-20261206-08`）。
 
 ---
 
 ## 3. 未解決課題一覧（Active Open Questions）
 
-- **Q-20261206-01**: FMV 二重対策環境での編集系運用方針と [AGENTS.md](../AGENTS.md) 第 5.2 節改訂（83 分無停止は確認済み。4 グループ一括は Compaction 再帰で未完了のため、極小分割再試験 / Ryzen CUDA へ編集集約 / `-MaxNodesPerSubmit 0` 比較のユーザー判断待ち）。
 - **Q-20261205-05**: 実行後に無操作で `llama-server` が停止した原因の特定（DeviceLost 停止とは別事象。ステータス: Open / ユーザーが停止時ログを共有）。
 - **Q-20261205-08**: Ryzen 7 PC（CUDA）構成の `AGENTS.md` 反映可否（ステータス: Open / ユーザーから起動オプション・GPU・ドライバ版・サーバーログを受領して記録、必要に応じ再現確認）。
 - **Q-20261205-07**: Jinja 500（`enable_thinking=false` と `reasoning_effort=low` の衝突）の送信元特定と OpenCode 設定確認（ステータス: Open / implementer1 再開時に確認）。
@@ -40,8 +39,8 @@
 
 ## 4. 次に担当するLLMが最初に着手すべきこと
 
-1. `Q-20261206-01` について、ユーザーの判断（極小 1〜2 グループ編集の再試験 / 編集系は Ryzen CUDA 運用 / FMV `-MaxNodesPerSubmit 0` 比較）を受け、`AGENTS.md` 第 5.2 節を実態に合わせて更新する。
-2. `main`（`origin/main` より先行）の push 要否と `Q-20261205-08` の Ryzen（CUDA）構成情報をユーザーに確認する。
+1. Issue `#5` や今後の実装タスクについて、改訂済み [AGENTS.md](../AGENTS.md) 第 5 章のルール（タスク切替 `/new` 必須・小粒度分割・64K 構成）に沿って `implementer1` を運用する（長時間稼働のメモリ状況は適宜確認）。
+2. `Q-20261205-08` の Ryzen（CUDA）構成情報を受領・記録し、必要に応じ再現確認を行う。
 
 ---
 
