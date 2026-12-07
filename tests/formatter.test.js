@@ -61,11 +61,23 @@ describe('Formatter.isAlreadyRenamed', () => {
     assert.equal(Formatter.isAlreadyRenamed('20261205-駐車場-800.JPG'), true);
   });
 
+  it('円ありレシート形式をリネーム済みと判定する', () => {
+    assert.equal(Formatter.isAlreadyRenamed('20261205-セブンイレブン-540円.pdf'), true);
+    assert.equal(Formatter.isAlreadyRenamed('20261205-コーヒーショップ-1200円_1.JPG'), true);
+    assert.equal(Formatter.isAlreadyRenamed('20261205-店-0円.pdf'), true);
+  });
+
   it('未処理ファイル名を未リネームと判定する', () => {
     assert.equal(Formatter.isAlreadyRenamed('scan_0001.pdf'), false);
     assert.equal(Formatter.isAlreadyRenamed('20261205-store.pdf'), false);
     assert.equal(Formatter.isAlreadyRenamed('20261205-store-abc.pdf'), false);
     assert.equal(Formatter.isAlreadyRenamed('20261205-store-100.png'), false);
+  });
+
+  it('不正な円あり形式を未リネームと判定する', () => {
+    assert.equal(Formatter.isAlreadyRenamed('20261205-store-100円円.pdf'), false);
+    assert.equal(Formatter.isAlreadyRenamed('20261205-store-abc円.pdf'), false);
+    assert.equal(Formatter.isAlreadyRenamed('20261205-store-円.pdf'), false);
   });
 });
 
@@ -347,14 +359,15 @@ describe('Formatter.escapeHtml', () => {
 });
 
 describe('Formatter.buildUniqueFileName', () => {
-  it('重複がなければレシート形式のファイル名を返し、追跡セットへ小文字で登録する', () => {
+  it('重複がなければレシート形式（円付き）のファイル名を返し、追跡セットへ小文字で登録する', () => {
     const names = new Set();
     const result = Formatter.buildUniqueFileName('20261205', 'スーパーA店', 540, '.PDF', names);
-    assert.equal(result, '20261205-スーパーA店-540.PDF');
-    assert.equal(names.has('20261205-スーパーa店-540.pdf'), true);
+    assert.equal(result, '20261205-スーパーA店-540円.PDF');
+    assert.equal(names.has('20261205-スーパーa店-540円.pdf'), true);
+    assert.equal(Formatter.isAlreadyRenamed(result), true);
   });
 
-  it('title 指定時は書類形式のファイル名を返す', () => {
+  it('title 指定時は書類形式（円なし）のファイル名を返す', () => {
     const result = Formatter.buildUniqueFileName(
       '20261205',
       '市役所',
@@ -364,21 +377,21 @@ describe('Formatter.buildUniqueFileName', () => {
       '住民票'
     );
     assert.equal(result, '20261205-市役所-0-住民票.pdf');
+    assert.equal(Formatter.isAlreadyRenamed(result), true);
   });
 
   it('大文字小文字を区別せず重複を検出し _1, _2 を順に付与する', () => {
-    const names = new Set(['20261205-店-100.pdf']);
-    assert.equal(
-      Formatter.buildUniqueFileName('20261205', '店', 100, '.PDF', names),
-      '20261205-店-100_1.PDF'
-    );
-    assert.equal(
-      Formatter.buildUniqueFileName('20261205', '店', 100, '.pdf', names),
-      '20261205-店-100_2.pdf'
-    );
+    const names = new Set(['20261205-店-100円.pdf']);
+    const result1 = Formatter.buildUniqueFileName('20261205', '店', 100, '.PDF', names);
+    assert.equal(result1, '20261205-店-100円_1.PDF');
+    assert.equal(Formatter.isAlreadyRenamed(result1), true);
+
+    const result2 = Formatter.buildUniqueFileName('20261205', '店', 100, '.pdf', names);
+    assert.equal(result2, '20261205-店-100円_2.pdf');
+    assert.equal(Formatter.isAlreadyRenamed(result2), true);
   });
 
-  it('生成したファイル名はリネーム済み判定に一致する', () => {
+  it('生成した書類ファイル名（重複連番含む）はリネーム済み判定に一致する', () => {
     const names = new Set(['20261205-店-100-請求書.jpg']);
     const result = Formatter.buildUniqueFileName('20261205', '店', 100, '.jpg', names, '請求書');
     assert.equal(result, '20261205-店-100-請求書_1.jpg');
