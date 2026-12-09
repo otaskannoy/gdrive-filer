@@ -1219,3 +1219,24 @@
 ### 事実記録
 
 - **[FACT-20261207-09]** ユーザー指示に基づき、`feat/receipt-filename-yen`（`9f2dc92`）を `main` へマージ（`36887fe`）して `origin/main` へプッシュし、ローカルブランチ `feat/receipt-filename-yen` を削除した。続いて `clasp push`（`--force` なし）を実行し、`src/appsscript.json` および `src/*.js` の計 9 ファイルが GAS へ正常反映されたことを確認した（`Pushed 9 files at 10:54:37 PM.`, exit code 0）。次は GAS 実機でのリネームおよび Excel 記帳確認となる（根拠: `git` 出力、`clasp push` 出力）。
+
+---
+
+## [Session: 2026-12-08 22:44 JST (Antigravity)] FMV 64K＋nps既定（GGML_VK_MAX_NODES_PER_SUBMIT未設定）構成での比較ベンチマーク
+
+- **担当AI**: Antigravity (Gemini 4 Neon (High))
+- **議論テーマ**: `llm-knowledge-base` 側 Claude Code（`w4:p1`）経由の依頼に基づく、FMV 側 `llama-server`（`-c 65536`, `GGML_VK_DISABLE_COOPMAT=1`, `GGML_VK_MAX_NODES_PER_SUBMIT` 未設定＝nps 既定）での 2 ベンチ再実行と 2026-12-07（`nps=1`）結果との比較
+- **前提確認**:
+  - `AGENTS.md` 全文、`doc/handover.md`（同期元: `2026-12-07 22:54 JST` セッション）、および `2026-12-07 21:48 JST` の 64K 比較セッションを確認した。過去の既記録セクション全文は再読していない。
+  - `127.0.0.1:8080` の `/health`・`/props`・`/slots`、`herdr` 実行・回収出力、`git diff`、`npm test` / `npm run lint` / `npx prettier --check tests/formatter.test.js` の実測結果を確認した。
+  - FMV 側 `llama-server` のコンソールログ原文および起動時の環境変数実値（プロセス環境はユーザー・`w4:p1` 側報告による確認）、長時間／高 GPU 負荷同時稼働時の安定性、ならびに Ryzen 側（`Q-20261205-08`）構成情報は未確認である。
+- **関連コミット**: `exp/task-002-01-fmv-64k-nps-default` ブランチ `bcd8d4f`（成果物保存のみ、`main` へは取り込まない）。本記録は未コミット（基準コミット: `f6da5c8`）
+- **変更ファイル**: `doc/devlog-0001.md`, `doc/handover.md`
+
+### 事実・提案記録
+
+- **[FACT-20261208-01]** `w4:p1` からの依頼（`llama-server` 変更禁止、`GGML_VK_MAX_NODES_PER_SUBMIT` 未設定・`-c 65536`・`GGML_VK_DISABLE_COOPMAT=1`）を受け、`127.0.0.1:8080` の `/health: {"status":"ok"}`・`/props`（`n_ctx: 65536`, `build_info: b12977-1579b0254`）・`/slots`（`is_processing: false`）を確認し、ペイン `w2:p2`（OpenCode 2.4.5, `Build · Qwen4-35B-A3B (FMV) llama.cpp`）を `implementer1` にリネームした上で、前回（2026-12-07）と同一の `bb0ca11`（detached HEAD）上でベンチ 1 を準備した（根拠: `herdr` 出力、`/health`・`/props`・`/slots`、`git` 出力）。
+- **[FACT-20261208-02]** ベンチ 1（読み取り専用 `SMOKE-20261208-01`, 照合番号 `H1`, `bb0ca11`, `2026-12-08 22:09:40 JST` 送信 → `22:20:31 JST` 完了）は、`herdr` 待機 **10 分 42 秒**（OpenCode 表示 **`10m 40s · 7.1 tok/s`**、終了時文脈 **`18.4K (28%)`**、`/slots` `n_prompt_tokens: 18444`）で完走した。**圧縮（Compaction）0 回**、**`ErrorDeviceLost` 0 回**（`/health: ok`, `/slots: is_processing: false`）、`git status --short` 空、冒頭 3 行および回答全項目（`PROPERTY_KEYS` 9件、`EXCEL_HEADERS` 9要素、`ConfigService` 13メソッド—なお本文冒頭で 12 件と記した直後に 13 件へ自己訂正、`npm test` 46/46 pass / 14 suites / 0 fail）が一致した。前回 `nps=1`（`13m 45s · 5.4 tok/s`, `19.5K (30%)`）より所要約 22% 短縮・生成速度約 31% 向上となった（根拠: `herdr` 出力、`/health`・`/slots`）。
+- **[FACT-20261208-03]** 続いて `e482446` から `exp/task-002-01-fmv-64k-nps-default` を作成し、`/new` で新規セッション化を確認の上、`2026-12-08 22:22:36 JST` にベンチ 2（編集系 `TASK-002-01-FMV-64K-NPSDEF`, 照合番号 `H2`）を送信し、`22:42:57 JST` に完了した。所要時間は `herdr` 待機 **20 分 7 秒**（OpenCode 表示 **`20m 5s · 9.2 tok/s`**、終了時文脈 **`27.1K (41%)`**、`/slots` `n_prompt_tokens: 27098`）で、**圧縮（Compaction）0 回**、**`ErrorDeviceLost` 0 回**（`/health: ok`, `/slots: is_processing: false`）だった。前回 `nps=1`（`20m 7s · 5.5 tok/s`, `24.1K (37%)`, 4 commands / 2 edits / 2 reads）と所要時間はほぼ同等（`+6 commands / 2 edits / 2 reads` でターン数・文脈が多かったため相殺）だが、OpenCode 表示の生成速度は **`5.5 → 9.2 tok/s`**（約 67% 向上）となった（根拠: `herdr` 出力、`/health`・`/slots`）。
+- **[FACT-20261208-04]** ベンチ 2 の独立検証では、冒頭 3 行（`回答ID: TASK-002-01-FMV-64K-NPSDEF` / `状態: 完了` / `照合番号: H2`）、変更対象が `tests/formatter.test.js` のみ（+81 行、既存 2 グループ・5 テスト無変更、新規 4 グループ・11 件の `it` 追加—なお実装担当の総数要約は「10 テスト」と記載する一方、内訳列挙は 3+3+2+3=11 件）、`npm test` **16/16 pass**（6 suites, 0 fail）、`npm run lint` 終了コード 0、`npx prettier --check tests/formatter.test.js` 合格を確認した。成果物は `exp/task-002-01-fmv-64k-nps-default`（`bcd8d4f`）へ保存し、`main`（`f6da5c8`）へ復帰した（根拠: `git diff`、各検証コマンド実行結果）。
+- **[PROPOSAL]** 根拠: `FACT-20261208-01`〜`04`。`GGML_VK_MAX_NODES_PER_SUBMIT` 未設定（`nps` 既定）＋ `64K` ＋ `GGML_VK_DISABLE_COOPMAT=1` 構成は、両ベンチ（計約 31 分）において圧縮 0 回・`ErrorDeviceLost` 0 回で完走し、生成速度が `nps=1` 比で `5.4→7.1 tok/s`（読み取り）・`5.5→9.2 tok/s`（編集）へ向上した。`AGENTS.md` 第 5.2 節への反映可否は、他アプリによる GPU 負荷同時発生時の安定性確認や `w4:p1` 側との調整結果を見て判断する（要検証）。
