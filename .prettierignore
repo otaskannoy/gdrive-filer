@@ -1,1 +1,4 @@
+node_modules/
+package-lock.json
+doc/devlog-*.md
 src/vendor/

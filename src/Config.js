@@ -20,6 +20,7 @@ const CONFIG = {
   RENAMED_FILE_PATTERN: /^\d{8}-[^-]+-\d+円?(?:-[^-]+)?(?:_\d+)?\.(pdf|jpe?g)$/i,
   PDF_PARTIAL_EXTRACT_PAGES: 3,
   MAX_PDF_PARTIAL_SOURCE_BYTES: 50 * 1024 * 1024, // 50MB（GAS getBytes上限を考慮した部分抽出上限）
+  MAX_PDF_PARTIAL_FILES_PER_RUN: 2, // 1回の実行で扱う大型PDF（15MB〜50MB）の上限（通常書類の飢餓防止）
 
   // Excel (.xlsx) / Googleスプレッドシート仕様
   EXCEL_MIME_TYPE: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

@@ -330,17 +330,63 @@ describe('DriveService.collectFolderState サイズ境界判定', () => {
       ['small.pdf', 'exact15.pdf', 'exact50.pdf']
     );
     assert.equal(docState.skippedLargeCount, 2);
+    assert.equal(docState.deferredLargePdfCount, 0);
+  });
+
+  it('大型PDFが上限(2件)を超えて並んでも、後続の通常書類を飢餓させず採用する', () => {
+    const mb = 1024 * 1024;
+    const files = [
+      { name: 'large_1.pdf', mimeType: 'application/pdf', size: 20 * mb },
+      { name: 'large_2.pdf', mimeType: 'application/pdf', size: 25 * mb },
+      { name: 'large_3.pdf', mimeType: 'application/pdf', size: 30 * mb },
+      { name: 'large_4.pdf', mimeType: 'application/pdf', size: 35 * mb },
+      { name: 'large_5.pdf', mimeType: 'application/pdf', size: 40 * mb },
+      { name: 'normal_1.pdf', mimeType: 'application/pdf', size: 1 * mb },
+      { name: 'normal_2.pdf', mimeType: 'application/pdf', size: 2 * mb },
+      { name: 'normal_3.pdf', mimeType: 'application/pdf', size: 3 * mb },
+    ];
+
+    const { exports } = createGasContext({
+      DriveApp: {
+        getFolderById: () => createMockFolder(files),
+      },
+    });
+
+    const docState = exports.DriveService.collectFolderState('folder-id', 20, {
+      allowLargePdfPartialExtract: true,
+    });
+    assert.deepEqual(
+      Array.from(docState.pendingFiles, (f) => f.getName()),
+      ['large_1.pdf', 'large_2.pdf', 'normal_1.pdf', 'normal_2.pdf', 'normal_3.pdf']
+    );
+    assert.equal(docState.totalPendingCount, 8);
+    assert.equal(docState.skippedLargeCount, 0);
+    assert.equal(docState.deferredLargePdfCount, 3);
   });
 });
 
 describe('BatchProcessor.runDocuments 大型PDF部分抽出統合とエラー隔離', () => {
-  it('15MB未満は部分抽出せず、15MB超PDFは先頭3ページをGeminiへ渡して元ファイルをリネームし、異常PDFは隔離する', async () => {
+  function buildMockFileEntries(specs) {
+    return specs.map((spec) => ({
+      ...spec,
+      renamedTo: null,
+      isTrashed: () => false,
+      getName: () => spec.name,
+      getMimeType: () => spec.mimeType,
+      getSize: () => spec.size,
+      getBlob: () => spec.blob,
+      setName: function (newName) {
+        this.renamedTo = newName;
+      },
+    }));
+  }
+
+  it('15MB未満は部分抽出せず、15MB超PDFは先頭3ページをGeminiへ渡して元ファイルをリネームし、1ページ超過・50MB超をスキップする', async () => {
     const pdf5Bytes = await generateMultiPagePdfSignedBytes(5, 2);
     const pdf1HeavyBytes = await generateMultiPagePdfSignedBytes(1, 20);
-    const encryptedBytes = await generateEncryptedPdfSignedBytes();
     const mb = 1024 * 1024;
 
-    const mockFiles = [
+    const mockFiles = buildMockFileEntries([
       {
         name: 'scan_small.pdf',
         mimeType: 'application/pdf',
@@ -354,12 +400,6 @@ describe('BatchProcessor.runDocuments 大型PDF部分抽出統合とエラー隔
         blob: createMockBlob(pdf5Bytes, 'application/pdf', 'scan_large_20mb.pdf'),
       },
       {
-        name: 'scan_encrypted_20mb.pdf',
-        mimeType: 'application/pdf',
-        size: 20 * mb,
-        blob: createMockBlob(encryptedBytes, 'application/pdf', 'scan_encrypted_20mb.pdf'),
-      },
-      {
         name: 'scan_1page_too_big.pdf',
         mimeType: 'application/pdf',
         size: 20 * mb,
@@ -371,24 +411,13 @@ describe('BatchProcessor.runDocuments 大型PDF部分抽出統合とエラー隔
         size: 51 * mb,
         blob: createMockBlob(pdf5Bytes, 'application/pdf', 'scan_over_50mb.pdf'),
       },
-    ].map((spec) => ({
-      ...spec,
-      renamedTo: null,
-      isTrashed: () => false,
-      getName: () => spec.name,
-      getMimeType: () => spec.mimeType,
-      getSize: () => spec.size,
-      getBlob: () => spec.blob,
-      setName: function (newName) {
-        this.renamedTo = newName;
-      },
-    }));
+    ]);
 
     let idx = 0;
     const geminiCalls = [];
     const extractCalls = [];
 
-    const { exports, logs, warnings } = createGasContext({
+    const { exports, logs } = createGasContext({
       DriveApp: {
         getFolderById: () => ({
           getName: () => '書類フォルダ',
@@ -431,11 +460,7 @@ describe('BatchProcessor.runDocuments 大型PDF部分抽出統合とエラー隔
 
     await exports.BatchProcessor.runDocuments();
 
-    assert.deepEqual(extractCalls, [
-      'scan_large_20mb.pdf',
-      'scan_encrypted_20mb.pdf',
-      'scan_1page_too_big.pdf',
-    ]);
+    assert.deepEqual(extractCalls, ['scan_large_20mb.pdf', 'scan_1page_too_big.pdf']);
 
     assert.equal(geminiCalls.length, 2);
     assert.equal(geminiCalls[0].name, 'scan_small.pdf');
@@ -448,10 +473,95 @@ describe('BatchProcessor.runDocuments 大型PDF部分抽出統合とエラー隔
     assert.equal(mockFiles[1].renamedTo, '20261209-テスト株式会社-1000-契約書_1.pdf');
     assert.equal(mockFiles[2].renamedTo, null);
     assert.equal(mockFiles[3].renamedTo, null);
-    assert.equal(mockFiles[4].renamedTo, null);
 
-    assert.ok(warnings.some((w) => w.includes('scan_encrypted_20mb.pdf')));
-    assert.ok(logs.some((l) => l.includes('成功: 2件, スキップ: 1件, 失敗: 1件')));
+    assert.ok(logs.some((l) => l.includes('成功: 2件, スキップ: 1件, 失敗: 0件')));
+  });
+
+  it('処理不能な大型PDF（暗号化等）が上限を超えて溜まっても2件のみ試行し、後続の通常書類をリネームする', async () => {
+    const pdf5Bytes = await generateMultiPagePdfSignedBytes(5, 2);
+    const encryptedBytes = await generateEncryptedPdfSignedBytes();
+    const mb = 1024 * 1024;
+
+    const mockFiles = buildMockFileEntries([
+      {
+        name: 'enc_1.pdf',
+        mimeType: 'application/pdf',
+        size: 20 * mb,
+        blob: createMockBlob(encryptedBytes, 'application/pdf', 'enc_1.pdf'),
+      },
+      {
+        name: 'enc_2.pdf',
+        mimeType: 'application/pdf',
+        size: 20 * mb,
+        blob: createMockBlob(encryptedBytes, 'application/pdf', 'enc_2.pdf'),
+      },
+      {
+        name: 'enc_3.pdf',
+        mimeType: 'application/pdf',
+        size: 20 * mb,
+        blob: createMockBlob(encryptedBytes, 'application/pdf', 'enc_3.pdf'),
+      },
+      {
+        name: 'scan_trailing_normal.pdf',
+        mimeType: 'application/pdf',
+        size: 2 * mb,
+        blob: createMockBlob(pdf5Bytes, 'application/pdf', 'scan_trailing_normal.pdf'),
+      },
+    ]);
+
+    let idx = 0;
+    const extractCalls = [];
+    const geminiCalls = [];
+
+    const { exports, logs, warnings } = createGasContext({
+      DriveApp: {
+        getFolderById: () => ({
+          getName: () => '書類フォルダ',
+          getFiles: () => ({
+            hasNext: () => idx < mockFiles.length,
+            next: () => {
+              const f = mockFiles[idx];
+              idx += 1;
+              return f;
+            },
+          }),
+        }),
+      },
+      ConfigService: {
+        getDocumentFolderId: () => 'doc-folder-id',
+        getGeminiApiKey: () => 'fake-api-key',
+        getGeminiModel: () => 'gemini-3.8-flash',
+      },
+      GeminiService: {
+        analyzeDocument: (blob) => {
+          geminiCalls.push(blob.getName());
+          return {
+            date: '20261209',
+            companyName: 'テスト株式会社',
+            amount: 500,
+            title: '通知書',
+          };
+        },
+      },
+    });
+
+    const originalExtract = exports.PdfService.extractLeadingPagesBlob.bind(exports.PdfService);
+    exports.PdfService.extractLeadingPagesBlob = async (sourceBlob, fileName) => {
+      extractCalls.push(fileName);
+      return originalExtract(sourceBlob, fileName);
+    };
+
+    await exports.BatchProcessor.runDocuments();
+
+    assert.deepEqual(extractCalls, ['enc_1.pdf', 'enc_2.pdf']);
+    assert.deepEqual(geminiCalls, ['scan_trailing_normal.pdf']);
+    assert.equal(mockFiles[0].renamedTo, null);
+    assert.equal(mockFiles[1].renamedTo, null);
+    assert.equal(mockFiles[2].renamedTo, null);
+    assert.equal(mockFiles[3].renamedTo, '20261209-テスト株式会社-500-通知書.pdf');
+    assert.ok(warnings.some((w) => w.includes('enc_1.pdf')));
+    assert.ok(logs.some((l) => l.includes('大型PDF今回見送り: 1件')));
+    assert.ok(logs.some((l) => l.includes('成功: 1件, スキップ: 0件, 失敗: 2件, 残り未処理: 1件')));
   });
 });
 

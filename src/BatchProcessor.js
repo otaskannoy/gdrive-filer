@@ -16,8 +16,12 @@ const BatchProcessor = {
     const state = DriveService.collectFolderState(folderId, CONFIG.MAX_FILES_PER_RUN, {
       allowLargePdfPartialExtract: true,
     });
+    const deferredText =
+      state.deferredLargePdfCount > 0
+        ? `, 大型PDF今回見送り: ${state.deferredLargePdfCount}件`
+        : '';
     console.log(
-      `[DocumentBatch] 開始 - 対象フォルダ: ${state.folder.getName()}, 未処理: ${state.totalPendingCount}件 (今回処理: ${state.pendingFiles.length}件, サイズ上限超スキップ: ${state.skippedLargeCount}件)`
+      `[DocumentBatch] 開始 - 対象フォルダ: ${state.folder.getName()}, 未処理: ${state.totalPendingCount}件 (今回処理: ${state.pendingFiles.length}件, サイズ上限超スキップ: ${state.skippedLargeCount}件${deferredText})`
     );
 
     if (state.pendingFiles.length === 0) {

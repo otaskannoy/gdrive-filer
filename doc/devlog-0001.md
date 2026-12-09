@@ -1261,3 +1261,21 @@
 - **[FACT-20261209-03]** `tests/pdf-partial-extract.test.js` において、`setTimeout` / `clearTimeout` / `Buffer` / `window` / `self` / `TextEncoder` / `TextDecoder` / `crypto` 不在の厳格な GAS V8 相当 `vm.createContext` 上に実際の `src/vendor/pdf-lib.min.js` および各 GAS モジュールを読み込み、全 9 件のテスト（5 ページ→先頭 3 ページ抽出、2 ページ PDF 抽出、`3→2→1` 縮小と 1 ページ超過 `null`、暗号化 PDF・破損バイト列の例外送出、`DriveService` のレシート／書類サイズ境界、`BatchProcessor.runDocuments` の 15MB 未満・20MB・暗号化・1 ページ超過・51MB 混在隔離、`Main.runDocumentBatch` の非同期ロック保持・例外解放・競合スキップ）を実装した（暗号化フィクスチャ生成のみ別 `vm` コンテキストで `webcrypto` を使用）（根拠: `tests/pdf-partial-extract.test.js`）。
 - **[FACT-20261209-04]** 全編集後に `npm test`（**57 tests / 18 suites / 57 pass / 0 fail**：既存 48 件＋新規 9 件）、`npm run lint`（0 エラー）、`npm run format:check`（合格）、および `src/vendor/pdf-lib.min.js` の SHA-256 一致（`2294a0bb8742d8948ae2d49a60cb6a3600c0b5deae6de198e57fb368d1b79ba9`）を確認した（根拠: 各コマンド実行結果）。
 - **[DECISION]** `FACT-20261209-01`〜`04` に基づき、Issue #21 の実装および `README.md`・`AGENTS.md` 第 4.5 節の仕様反映を `feat/issue-21-pdf-partial-extract` へローカルコミットする。`main` マージ・`git push`・`clasp push` および GAS 実機（15MB 超〜50MB 以下 PDF）での動作確認はユーザー判断・実機確認後に実施する。
+
+---
+
+## [Session: 2026-12-09 21:18 JST (Antigravity)] PR #22 レビュー指摘対応（大型PDF 1実行上限2件・.prettierignore復元）
+
+- **担当AI**: Antigravity (Gemini 4 Neon (High))
+- **議論テーマ**: PR #22 に寄せられたレビュー 3 件（統合判定 `#issuecomment-7550616345` のマージ条件 3 点）へのコード・テスト・設定・ドキュメント修正
+- **前提確認**:
+  - `AGENTS.md` 全文、`doc/handover.md`（同期元: `2026-12-09 21:01 JST` セッション）、直前セッション（`2026-12-09 21:01 JST`）、PR #22 の全レビューコメント（`#issuecomment-7550514291`, `#issuecomment-7550575217`, `#issuecomment-7550616345`）、および `main:.prettierignore` を確認した。
+  - GAS 実機での 50MB 級 PDF 処理時間・メモリ制限および `async function runDocumentBatch` の実トリガー実行時ロック解放順はローカル環境からは未確認である。
+- **関連コミット**: `feat/issue-21-pdf-partial-extract` ブランチへローカルコミット・プッシュ予定（基準コミット: `2ab1185`）
+- **変更ファイル**: `.prettierignore`, `src/Config.js`, `src/DriveService.js`, `src/BatchProcessor.js`, `tests/pdf-partial-extract.test.js`, `README.md`, `AGENTS.md`, `doc/devlog-0001.md`, `doc/handover.md`
+
+### 事実・決定記録
+
+- **[FACT-20261209-05]** PR #22 レビュー統合判定（`#issuecomment-7550616345`）のマージ条件 3 点を受け、以下の対応を実施した。(1) `src/Config.js` に `MAX_PDF_PARTIAL_FILES_PER_RUN: 2` を追加し、`src/DriveService.js` `collectFolderState` で 1 実行あたりの大型 PDF（15MB〜50MB）採用数を最大 2 件に制限・超過分は `deferredLargePdfCount` として見送りつつ後続の通常書類を引き続き採用する飢餓対策と `BatchProcessor.runDocuments` の開始ログ出力を追加した。(2) `.prettierignore` を従来 3 行（`node_modules/`, `package-lock.json`, `doc/devlog-*.md`）＋ `src/vendor/` の 4 行構成へ復元した。(3) `AGENTS.md` 第 4.5 節へ大型 PDF 1 実行上限 2 件と `PdfService.ensureRuntimeShims_` の `globalThis` 補完注記を追加し、PR #22 本文へ実機チェック項目 3 点を追記する準備を行った（根拠: PR #22 コメント、`git diff`、`main:.prettierignore`）。
+- **[FACT-20261209-06]** `tests/pdf-partial-extract.test.js` に `DriveService.collectFolderState` の大型 PDF 5 件＋通常 3 件飢餓防止テスト、および `BatchProcessor.runDocuments` の暗号化 PDF 3 件＋末尾通常書類 1 件飢餓防止統合テストを追加した。修正後の検証で `npm test`（**59 tests / 18 suites / 59 pass / 0 fail**）、`npm run lint`（0 エラー）、`npm run format:check`（合格）、`python3 scripts/check_devlog.py`（PASS）、および `src/vendor/pdf-lib.min.js` SHA-256 不変を確認する（根拠: 各コマンド実行結果）。
+- **[DECISION]** `FACT-20261209-05`〜`06` に基づき、修正内容を `feat/issue-21-pdf-partial-extract` へコミット・プッシュし、PR #22 本文の実機チェックリスト更新およびレビューコメント返信を行う。実機確認（50MB 級完走・飢餓防止・`async` トリガーロック解放順）はマージ・`clasp push` 後に実施する。
