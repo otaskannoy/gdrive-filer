@@ -7,6 +7,7 @@ const DriveService = {
    * 指定フォルダ内の全ファイル名と、今回処理対象の未処理ファイル一覧を1パスで収集する。
    * @param {string} folderId
    * @param {number} maxCount
+   * @param {{allowLargePdfPartialExtract?: boolean}=} options
    * @return {{
    *   folder: GoogleAppsScript.Drive.Folder,
    *   existingLowerNames: Set<string>,
@@ -15,7 +16,8 @@ const DriveService = {
    *   skippedLargeCount: number
    * }}
    */
-  collectFolderState(folderId, maxCount) {
+  collectFolderState(folderId, maxCount, options) {
+    const allowLargePdfPartialExtract = Boolean(options && options.allowLargePdfPartialExtract);
     const folder = DriveApp.getFolderById(folderId);
     const files = folder.getFiles();
 
@@ -44,11 +46,20 @@ const DriveService = {
 
       const fileSize = file.getSize();
       if (fileSize >= CONFIG.MAX_FILE_SIZE_BYTES) {
-        console.warn(
-          `[Skip] 15MB以上のためスキップ: ${fileName} (${(fileSize / (1024 * 1024)).toFixed(2)} MB)`
-        );
-        skippedLargeCount += 1;
-        continue;
+        const canPartialExtract =
+          allowLargePdfPartialExtract &&
+          mimeType === CONFIG.PDF_MIME_TYPE &&
+          fileSize <= CONFIG.MAX_PDF_PARTIAL_SOURCE_BYTES;
+        if (!canPartialExtract) {
+          const sizeMb = (fileSize / (1024 * 1024)).toFixed(2);
+          if (allowLargePdfPartialExtract && mimeType === CONFIG.PDF_MIME_TYPE) {
+            console.warn(`[Skip] 50MB超のためスキップ: ${fileName} (${sizeMb} MB)`);
+          } else {
+            console.warn(`[Skip] 15MB以上のためスキップ: ${fileName} (${sizeMb} MB)`);
+          }
+          skippedLargeCount += 1;
+          continue;
+        }
       }
 
       totalPendingCount += 1;

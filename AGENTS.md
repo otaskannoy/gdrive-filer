@@ -114,9 +114,13 @@
 - **重複の疑い警告列（Issue #14）**: 9列目 `警告` 列にテキスト値 `⚠️` を付与する方式とする（書式は Sheets 変換で失われ得るため使わない）。既存シートの9列目ヘッダー不在時は `ExcelService` 側で自動補完し、日付（`Date`/文字列両対応）・サニタイズ済み店舗名・税込金額の3項目一致（3項目すべて `不明`/`0` の行は除外、同一バッチ内は先着1件通常・2件目以降 `⚠️`）で判定し、記帳・リネーム自体はスキップしない。
 - **重要順序**: レシートバッチでは記帳漏れを防ぐため、**先に `.xlsx` 更新を完了させてから**ファイルをリネームする。
 
-### 4.5 GAS制限・レート制限対策
+### 4.5 GAS制限・レート制限対策・大型書類PDF部分抽出（Issue #21）
 - 1回あたり最大 `20` 件 (`MAX_FILES_PER_RUN`)、APIリクエスト間 `4000ms` 待機 (`API_WAIT_MS`)、`15MB` 以上スキップ (`MAX_FILE_SIZE_BYTES`)、4分30秒実行時間ガード (`MAX_EXECUTION_MS`)、`LockService` による多重起動防止、HTTP 429/500/503 リトライ。
-- トリガーは `runReceiptBatch`（レシート用）と `runDocumentBatch`（書類用）を独立登録する。
+- トリガーは `runReceiptBatch`（レシート用）と `runDocumentBatch`（書類用）を独立登録する（`runDocumentBatch` は `PdfService` の非同期実行完了までロックを保持するため `withScriptLockAsync_` を使用）。
+- **書類 PDF（15MB以上〜50MB以下）の部分抽出**:
+  - 対象範囲は書類バッチ（`runDocuments` / `GeminiService.analyzeDocument` 経路）の PDF のみに限定し、レシートバッチ（`runReceipts`）および 15MB 未満既存フローは変更しない。
+  - `15MB` 以上〜`50MB` 以下（`MAX_PDF_PARTIAL_SOURCE_BYTES`）の書類 PDF は、`src/PdfService.js` が先頭 `3` ページ（`PDF_PARTIAL_EXTRACT_PAGES`）を切り出して `15MB` 未満なら `GeminiService.analyzeDocument` へ渡す（リネームは元ファイルへ実施）。切り出し後も `15MB` 以上なら `3 → 2 → 1` ページへ縮小再試行し、1 ページでも `15MB` 以上、または暗号化・解析不可 PDF はスキップして後続ファイルへ継続する。
+  - **同梱ライブラリと完全性管理**: `src/vendor/pdf-lib.min.js` として `@cantoo/pdf-lib@2.11.1`（MIT、`dist/pdf-lib.min.js`、`616,746` バイト）を外部 CDN 非依存・無改変で同梱する（GAS V8 の `setTimeout` / `clearTimeout` 不在は `PdfService.ensureRuntimeShims_` で補完）。npm `dist.integrity` は `sha512-lYuRJFfXgoP8WVE8HYSeoLfDcnSXmjMLmdZS7YvmYHngbcZfiqDOruHrZBqjYizkrNa4ad1yW4WCrPYyb26T3Q==`、同梱 `src/vendor/pdf-lib.min.js` の SHA-256 は `2294a0bb8742d8948ae2d49a60cb6a3600c0b5deae6de198e57fb368d1b79ba9`（`.prettierignore` および `eslint.config.mjs` で除外して改変を防止）。
 
 ### 4.6 記帳明細メール通知タスク（Issue #13）
 - レシートバッチとは独立した通知タスク `runNotificationTask`（`src/NotificationService.js`）として実行し、トリガーはユーザーが GAS エディタから**手動で登録**する（`setupTriggers()` / `clearTriggers()` の自動登録・削除対象には含めない）。
