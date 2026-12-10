@@ -23,11 +23,13 @@ const MODULE_GLOBALS = {
   DriveService: 'readonly',
   GeminiService: 'readonly',
   ExcelService: 'readonly',
+  PdfService: 'readonly',
   BatchProcessor: 'readonly',
   NotificationService: 'readonly',
 };
 
 export default [
+  { ignores: ['src/vendor/**'] },
   js.configs.recommended,
   {
     files: ['src/**/*.js'],
@@ -104,6 +106,18 @@ export default [
     },
     rules: {
       'no-unused-vars': ['error', { varsIgnorePattern: '^ExcelService$' }],
+    },
+  },
+  {
+    files: ['src/PdfService.js'],
+    languageOptions: {
+      globals: {
+        PdfService: 'off',
+        PDFLib: 'readonly',
+      },
+    },
+    rules: {
+      'no-unused-vars': ['error', { varsIgnorePattern: '^PdfService$' }],
     },
   },
   {

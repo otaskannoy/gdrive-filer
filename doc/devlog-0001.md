@@ -1219,3 +1219,63 @@
 ### 事実記録
 
 - **[FACT-20261207-09]** ユーザー指示に基づき、`feat/receipt-filename-yen`（`9f2dc92`）を `main` へマージ（`36887fe`）して `origin/main` へプッシュし、ローカルブランチ `feat/receipt-filename-yen` を削除した。続いて `clasp push`（`--force` なし）を実行し、`src/appsscript.json` および `src/*.js` の計 9 ファイルが GAS へ正常反映されたことを確認した（`Pushed 9 files at 10:54:37 PM.`, exit code 0）。次は GAS 実機でのリネームおよび Excel 記帳確認となる（根拠: `git` 出力、`clasp push` 出力）。
+
+---
+
+## [Session: 2026-12-08 22:44 JST (Antigravity)] FMV 64K＋nps既定（GGML_VK_MAX_NODES_PER_SUBMIT未設定）構成での比較ベンチマーク
+
+- **担当AI**: Antigravity (Gemini 4 Neon (High))
+- **議論テーマ**: `llm-knowledge-base` 側 Claude Code（`w4:p1`）経由の依頼に基づく、FMV 側 `llama-server`（`-c 65536`, `GGML_VK_DISABLE_COOPMAT=1`, `GGML_VK_MAX_NODES_PER_SUBMIT` 未設定＝nps 既定）での 2 ベンチ再実行と 2026-12-07（`nps=1`）結果との比較
+- **前提確認**:
+  - `AGENTS.md` 全文、`doc/handover.md`（同期元: `2026-12-07 22:54 JST` セッション）、および `2026-12-07 21:48 JST` の 64K 比較セッションを確認した。過去の既記録セクション全文は再読していない。
+  - `127.0.0.1:8080` の `/health`・`/props`・`/slots`、`herdr` 実行・回収出力、`git diff`、`npm test` / `npm run lint` / `npx prettier --check tests/formatter.test.js` の実測結果を確認した。
+  - FMV 側 `llama-server` のコンソールログ原文および起動時の環境変数実値（プロセス環境はユーザー・`w4:p1` 側報告による確認）、長時間／高 GPU 負荷同時稼働時の安定性、ならびに Ryzen 側（`Q-20261205-08`）構成情報は未確認である。
+- **関連コミット**: `exp/task-002-01-fmv-64k-nps-default` ブランチ `bcd8d4f`（成果物保存のみ、`main` へは取り込まない）。本記録は未コミット（基準コミット: `f6da5c8`）
+- **変更ファイル**: `doc/devlog-0001.md`, `doc/handover.md`
+
+### 事実・提案記録
+
+- **[FACT-20261208-01]** `w4:p1` からの依頼（`llama-server` 変更禁止、`GGML_VK_MAX_NODES_PER_SUBMIT` 未設定・`-c 65536`・`GGML_VK_DISABLE_COOPMAT=1`）を受け、`127.0.0.1:8080` の `/health: {"status":"ok"}`・`/props`（`n_ctx: 65536`, `build_info: b12977-1579b0254`）・`/slots`（`is_processing: false`）を確認し、ペイン `w2:p2`（OpenCode 2.4.5, `Build · Qwen4-35B-A3B (FMV) llama.cpp`）を `implementer1` にリネームした上で、前回（2026-12-07）と同一の `bb0ca11`（detached HEAD）上でベンチ 1 を準備した（根拠: `herdr` 出力、`/health`・`/props`・`/slots`、`git` 出力）。
+- **[FACT-20261208-02]** ベンチ 1（読み取り専用 `SMOKE-20261208-01`, 照合番号 `H1`, `bb0ca11`, `2026-12-08 22:09:40 JST` 送信 → `22:20:31 JST` 完了）は、`herdr` 待機 **10 分 42 秒**（OpenCode 表示 **`10m 40s · 7.1 tok/s`**、終了時文脈 **`18.4K (28%)`**、`/slots` `n_prompt_tokens: 18444`）で完走した。**圧縮（Compaction）0 回**、**`ErrorDeviceLost` 0 回**（`/health: ok`, `/slots: is_processing: false`）、`git status --short` 空、冒頭 3 行および回答全項目（`PROPERTY_KEYS` 9件、`EXCEL_HEADERS` 9要素、`ConfigService` 13メソッド—なお本文冒頭で 12 件と記した直後に 13 件へ自己訂正、`npm test` 46/46 pass / 14 suites / 0 fail）が一致した。前回 `nps=1`（`13m 45s · 5.4 tok/s`, `19.5K (30%)`）より所要約 22% 短縮・生成速度約 31% 向上となった（根拠: `herdr` 出力、`/health`・`/slots`）。
+- **[FACT-20261208-03]** 続いて `e482446` から `exp/task-002-01-fmv-64k-nps-default` を作成し、`/new` で新規セッション化を確認の上、`2026-12-08 22:22:36 JST` にベンチ 2（編集系 `TASK-002-01-FMV-64K-NPSDEF`, 照合番号 `H2`）を送信し、`22:42:57 JST` に完了した。所要時間は `herdr` 待機 **20 分 7 秒**（OpenCode 表示 **`20m 5s · 9.2 tok/s`**、終了時文脈 **`27.1K (41%)`**、`/slots` `n_prompt_tokens: 27098`）で、**圧縮（Compaction）0 回**、**`ErrorDeviceLost` 0 回**（`/health: ok`, `/slots: is_processing: false`）だった。前回 `nps=1`（`20m 7s · 5.5 tok/s`, `24.1K (37%)`, 4 commands / 2 edits / 2 reads）と所要時間はほぼ同等（`+6 commands / 2 edits / 2 reads` でターン数・文脈が多かったため相殺）だが、OpenCode 表示の生成速度は **`5.5 → 9.2 tok/s`**（約 67% 向上）となった（根拠: `herdr` 出力、`/health`・`/slots`）。
+- **[FACT-20261208-04]** ベンチ 2 の独立検証では、冒頭 3 行（`回答ID: TASK-002-01-FMV-64K-NPSDEF` / `状態: 完了` / `照合番号: H2`）、変更対象が `tests/formatter.test.js` のみ（+81 行、既存 2 グループ・5 テスト無変更、新規 4 グループ・11 件の `it` 追加—なお実装担当の総数要約は「10 テスト」と記載する一方、内訳列挙は 3+3+2+3=11 件）、`npm test` **16/16 pass**（6 suites, 0 fail）、`npm run lint` 終了コード 0、`npx prettier --check tests/formatter.test.js` 合格を確認した。成果物は `exp/task-002-01-fmv-64k-nps-default`（`bcd8d4f`）へ保存し、`main`（`f6da5c8`）へ復帰した（根拠: `git diff`、各検証コマンド実行結果）。
+- **[PROPOSAL]** 根拠: `FACT-20261208-01`〜`04`。`GGML_VK_MAX_NODES_PER_SUBMIT` 未設定（`nps` 既定）＋ `64K` ＋ `GGML_VK_DISABLE_COOPMAT=1` 構成は、両ベンチ（計約 31 分）において圧縮 0 回・`ErrorDeviceLost` 0 回で完走し、生成速度が `nps=1` 比で `5.4→7.1 tok/s`（読み取り）・`5.5→9.2 tok/s`（編集）へ向上した。`AGENTS.md` 第 5.2 節への反映可否は、他アプリによる GPU 負荷同時発生時の安定性確認や `w4:p1` 側との調整結果を見て判断する（要検証）。
+
+---
+
+## [Session: 2026-12-09 21:01 JST (Antigravity)] Issue #21: 15MB超〜50MB以下の書類PDF先頭ページ部分抽出（@cantoo/pdf-lib@2.11.1同梱）実装・検証
+
+- **担当AI**: Antigravity (Gemini 4 Neon (High))
+- **議論テーマ**: GitHub Issue #21（15MB 超〜50MB 以下の書類 PDF 先頭ページ部分抽出）の設計・`@cantoo/pdf-lib@2.11.1` 検証同梱・GAS モジュール実装・厳格 GAS V8 `vm` 環境での単体／統合テスト検証
+- **前提確認**:
+  - `AGENTS.md` 全文、`doc/handover.md`（同期元: `2026-12-08 22:44 JST` セッション）、および直前セッション（`2026-12-08 22:44 JST`）を確認した。過去の既記録セクション全文は再読していない。
+  - GitHub Issue #21 本文および追記コメント（2026-12-09 20:51 JST 時点：対象範囲はドキュメント処理のみ・元ファイル上限 50MB・サプライチェーン対策として同梱ファイルの SHA-256 と npm `integrity` 照合を記録）、`src/Config.js`、`src/DriveService.js`、`src/GeminiService.js`、`src/BatchProcessor.js`、`src/Main.js`、`eslint.config.mjs`、`.claspignore`、および `@cantoo/pdf-lib@2.11.1` の npm メタデータ・tarball・UMD ビルドを確認した。
+  - GAS 実機上（実際の Google ドライブ 15MB〜50MB PDF・実トリガー実行）での動作確認はローカル環境から未実施である。また、2026-12-08 セッションの未コミット記録（`doc/devlog-0001.md`, `doc/handover.md`）は作業開始前に `main`（`28bd084`）へ先行コミットした。
+- **関連コミット**: `feat/issue-21-pdf-partial-extract` ブランチへローカルコミット予定（基準コミット: `main` `28bd084`）
+- **変更ファイル**: `.prettierignore`, `eslint.config.mjs`, `src/Config.js`, `src/PdfService.js`, `src/DriveService.js`, `src/BatchProcessor.js`, `src/Main.js`, `src/vendor/pdf-lib.min.js`, `tests/pdf-partial-extract.test.js`, `README.md`, `AGENTS.md`, `doc/devlog-0001.md`, `doc/handover.md`
+
+### 事実・決定記録
+
+- **[FACT-20261209-01]** 作業開始前に未コミットの 2026-12-08 ベンチ記録を `main`（`28bd084`）へコミットし、`feat/issue-21-pdf-partial-extract` を作成した。`@cantoo/pdf-lib@2.11.1`（MIT）の tarball（`6,087,813` バイト）を npm レジストリから取得し、SHA-512 が npm `dist.integrity`（`sha512-lYuRJFfXgoP8WVE8HYSeoLfDcnSXmjMLmdZS7YvmYHngbcZfiqDOruHrZBqjYizkrNa4ad1yW4WCrPYyb26T3Q==`）と完全一致すること、tarball の SHA-256 が `ac92ff4a16a1cb89779c649f627f6fad8b37ceaca87a8a1eef98fa5fd47d5fe1` であることを確認した。`package/dist/pdf-lib.min.js` を無改変で `src/vendor/pdf-lib.min.js`（`616,746` バイト）へ配置し、SHA-256 が `2294a0bb8742d8948ae2d49a60cb6a3600c0b5deae6de198e57fb368d1b79ba9` であることを記録・再検証した（根拠: `curl`, Node.js `crypto`, `sha256sum`）。
+- **[FACT-20261209-02]** `.prettierignore`（`src/vendor/` 除外）および `eslint.config.mjs`（`src/vendor/**` 無視、`PDFLib` / `PdfService` グローバル登録）を整備した上で、`src/Config.js`（`PDF_MIME_TYPE`, `PDF_PARTIAL_EXTRACT_PAGES: 3`, `MAX_PDF_PARTIAL_SOURCE_BYTES: 50 * 1024 * 1024`）、`src/PdfService.js`（GAS V8 向け `setTimeout`/`clearTimeout` シム、`Blob.getBytes()` 符号付き配列 ↔ 同一レルム `Uint8Array` 相互変換、先頭 `3→2→1` ページ縮小再試行、1 ページでも上限以上時は `null`、暗号化・破損 PDF は例外送出）、`src/DriveService.js`（`allowLargePdfPartialExtract` オプション追加、レシート経路・50MB 超 PDF・15MB 超 JPEG の従来スキップ維持）、`src/BatchProcessor.js`（`runDocuments` 非同期化・部分抽出連携・元ファイルリネーム・`prepareBatchStep_` 共通化・エラー隔離、`runReceipts` 無変更）、`src/Main.js`（`runDocumentBatch` 非同期化・`withScriptLockAsync_` による完了／例外時ロック解放保証）を実装した（`src/GeminiService.js` は無変更）（根拠: 各ソースファイル差分）。
+- **[FACT-20261209-03]** `tests/pdf-partial-extract.test.js` において、`setTimeout` / `clearTimeout` / `Buffer` / `window` / `self` / `TextEncoder` / `TextDecoder` / `crypto` 不在の厳格な GAS V8 相当 `vm.createContext` 上に実際の `src/vendor/pdf-lib.min.js` および各 GAS モジュールを読み込み、全 9 件のテスト（5 ページ→先頭 3 ページ抽出、2 ページ PDF 抽出、`3→2→1` 縮小と 1 ページ超過 `null`、暗号化 PDF・破損バイト列の例外送出、`DriveService` のレシート／書類サイズ境界、`BatchProcessor.runDocuments` の 15MB 未満・20MB・暗号化・1 ページ超過・51MB 混在隔離、`Main.runDocumentBatch` の非同期ロック保持・例外解放・競合スキップ）を実装した（暗号化フィクスチャ生成のみ別 `vm` コンテキストで `webcrypto` を使用）（根拠: `tests/pdf-partial-extract.test.js`）。
+- **[FACT-20261209-04]** 全編集後に `npm test`（**57 tests / 18 suites / 57 pass / 0 fail**：既存 48 件＋新規 9 件）、`npm run lint`（0 エラー）、`npm run format:check`（合格）、および `src/vendor/pdf-lib.min.js` の SHA-256 一致（`2294a0bb8742d8948ae2d49a60cb6a3600c0b5deae6de198e57fb368d1b79ba9`）を確認した（根拠: 各コマンド実行結果）。
+- **[DECISION]** `FACT-20261209-01`〜`04` に基づき、Issue #21 の実装および `README.md`・`AGENTS.md` 第 4.5 節の仕様反映を `feat/issue-21-pdf-partial-extract` へローカルコミットする。`main` マージ・`git push`・`clasp push` および GAS 実機（15MB 超〜50MB 以下 PDF）での動作確認はユーザー判断・実機確認後に実施する。
+
+---
+
+## [Session: 2026-12-09 21:18 JST (Antigravity)] PR #22 レビュー指摘対応（大型PDF 1実行上限2件・.prettierignore復元）
+
+- **担当AI**: Antigravity (Gemini 4 Neon (High))
+- **議論テーマ**: PR #22 に寄せられたレビュー 3 件（統合判定 `#issuecomment-7550616345` のマージ条件 3 点）へのコード・テスト・設定・ドキュメント修正
+- **前提確認**:
+  - `AGENTS.md` 全文、`doc/handover.md`（同期元: `2026-12-09 21:01 JST` セッション）、直前セッション（`2026-12-09 21:01 JST`）、PR #22 の全レビューコメント（`#issuecomment-7550514291`, `#issuecomment-7550575217`, `#issuecomment-7550616345`）、および `main:.prettierignore` を確認した。
+  - GAS 実機での 50MB 級 PDF 処理時間・メモリ制限および `async function runDocumentBatch` の実トリガー実行時ロック解放順はローカル環境からは未確認である。
+- **関連コミット**: `feat/issue-21-pdf-partial-extract` ブランチへローカルコミット・プッシュ予定（基準コミット: `2ab1185`）
+- **変更ファイル**: `.prettierignore`, `src/Config.js`, `src/DriveService.js`, `src/BatchProcessor.js`, `tests/pdf-partial-extract.test.js`, `README.md`, `AGENTS.md`, `doc/devlog-0001.md`, `doc/handover.md`
+
+### 事実・決定記録
+
+- **[FACT-20261209-05]** PR #22 レビュー統合判定（`#issuecomment-7550616345`）のマージ条件 3 点を受け、以下の対応を実施した。(1) `src/Config.js` に `MAX_PDF_PARTIAL_FILES_PER_RUN: 2` を追加し、`src/DriveService.js` `collectFolderState` で 1 実行あたりの大型 PDF（15MB〜50MB）採用数を最大 2 件に制限・超過分は `deferredLargePdfCount` として見送りつつ後続の通常書類を引き続き採用する飢餓対策と `BatchProcessor.runDocuments` の開始ログ出力を追加した。(2) `.prettierignore` を従来 3 行（`node_modules/`, `package-lock.json`, `doc/devlog-*.md`）＋ `src/vendor/` の 4 行構成へ復元した。(3) `AGENTS.md` 第 4.5 節へ大型 PDF 1 実行上限 2 件と `PdfService.ensureRuntimeShims_` の `globalThis` 補完注記を追加し、PR #22 本文へ実機チェック項目 3 点を追記する準備を行った（根拠: PR #22 コメント、`git diff`、`main:.prettierignore`）。
+- **[FACT-20261209-06]** `tests/pdf-partial-extract.test.js` に `DriveService.collectFolderState` の大型 PDF 5 件＋通常 3 件飢餓防止テスト、および `BatchProcessor.runDocuments` の暗号化 PDF 3 件＋末尾通常書類 1 件飢餓防止統合テストを追加した。修正後の検証で `npm test`（**59 tests / 18 suites / 59 pass / 0 fail**）、`npm run lint`（0 エラー）、`npm run format:check`（合格）、`python3 scripts/check_devlog.py`（PASS）、および `src/vendor/pdf-lib.min.js` SHA-256 不変を確認する（根拠: 各コマンド実行結果）。
+- **[DECISION]** `FACT-20261209-05`〜`06` に基づき、修正内容を `feat/issue-21-pdf-partial-extract` へコミット・プッシュし、PR #22 本文の実機チェックリスト更新およびレビューコメント返信を行う。実機確認（50MB 級完走・飢餓防止・`async` トリガーロック解放順）はマージ・`clasp push` 後に実施する。

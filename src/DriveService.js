@@ -7,15 +7,22 @@ const DriveService = {
    * 指定フォルダ内の全ファイル名と、今回処理対象の未処理ファイル一覧を1パスで収集する。
    * @param {string} folderId
    * @param {number} maxCount
+   * @param {{allowLargePdfPartialExtract?: boolean, maxLargePdfCount?: number}=} options
    * @return {{
    *   folder: GoogleAppsScript.Drive.Folder,
    *   existingLowerNames: Set<string>,
    *   pendingFiles: GoogleAppsScript.Drive.File[],
    *   totalPendingCount: number,
-   *   skippedLargeCount: number
+   *   skippedLargeCount: number,
+   *   deferredLargePdfCount: number
    * }}
    */
-  collectFolderState(folderId, maxCount) {
+  collectFolderState(folderId, maxCount, options) {
+    const allowLargePdfPartialExtract = Boolean(options && options.allowLargePdfPartialExtract);
+    const maxLargePdfCount =
+      options && typeof options.maxLargePdfCount === 'number'
+        ? options.maxLargePdfCount
+        : CONFIG.MAX_PDF_PARTIAL_FILES_PER_RUN;
     const folder = DriveApp.getFolderById(folderId);
     const files = folder.getFiles();
 
@@ -23,6 +30,8 @@ const DriveService = {
     const pendingFiles = [];
     let totalPendingCount = 0;
     let skippedLargeCount = 0;
+    let largePdfPendingCount = 0;
+    let deferredLargePdfCount = 0;
 
     while (files.hasNext()) {
       const file = files.next();
@@ -43,17 +52,36 @@ const DriveService = {
       }
 
       const fileSize = file.getSize();
+      let isLargePartialCandidate = false;
       if (fileSize >= CONFIG.MAX_FILE_SIZE_BYTES) {
-        console.warn(
-          `[Skip] 15MB以上のためスキップ: ${fileName} (${(fileSize / (1024 * 1024)).toFixed(2)} MB)`
-        );
-        skippedLargeCount += 1;
-        continue;
+        const canPartialExtract =
+          allowLargePdfPartialExtract &&
+          mimeType === CONFIG.PDF_MIME_TYPE &&
+          fileSize <= CONFIG.MAX_PDF_PARTIAL_SOURCE_BYTES;
+        if (!canPartialExtract) {
+          const sizeMb = (fileSize / (1024 * 1024)).toFixed(2);
+          if (allowLargePdfPartialExtract && mimeType === CONFIG.PDF_MIME_TYPE) {
+            console.warn(`[Skip] 50MB超のためスキップ: ${fileName} (${sizeMb} MB)`);
+          } else {
+            console.warn(`[Skip] 15MB以上のためスキップ: ${fileName} (${sizeMb} MB)`);
+          }
+          skippedLargeCount += 1;
+          continue;
+        }
+        isLargePartialCandidate = true;
       }
 
       totalPendingCount += 1;
+      if (isLargePartialCandidate && largePdfPendingCount >= maxLargePdfCount) {
+        deferredLargePdfCount += 1;
+        continue;
+      }
+
       if (pendingFiles.length < maxCount) {
         pendingFiles.push(file);
+        if (isLargePartialCandidate) {
+          largePdfPendingCount += 1;
+        }
       }
     }
 
@@ -63,6 +91,7 @@ const DriveService = {
       pendingFiles,
       totalPendingCount,
       skippedLargeCount,
+      deferredLargePdfCount,
     };
   },
 

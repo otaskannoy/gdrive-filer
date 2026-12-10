@@ -14,9 +14,9 @@ function runReceiptBatch() {
 /**
  * 書類自動整理バッチ（トリガー用エントリポイント）
  */
-function runDocumentBatch() {
-  withScriptLock_('runDocumentBatch', () => {
-    BatchProcessor.runDocuments();
+async function runDocumentBatch() {
+  await withScriptLockAsync_('runDocumentBatch', async () => {
+    await BatchProcessor.runDocuments();
   });
 }
 
@@ -111,6 +111,26 @@ function checkConfig() {
     `- NOTIFICATION_EMAIL: ${notificationEmail ? '設定済み' : '未設定（通知機能は無効）'}`
   );
   console.log(`- NOTIFICATION_LAST_RECORDED_AT: ${notificationWatermark || '未設定'}`);
+}
+
+/**
+ * スクリプトロックを取得して非同期タスクを実行し、完了・例外を問わず確実に解放する。
+ * @param {string} jobName
+ * @param {function(): Promise<void>} taskFn
+ * @private
+ */
+async function withScriptLockAsync_(jobName, taskFn) {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(CONFIG.LOCK_WAIT_MS)) {
+    console.warn(`[${jobName}] 別のバッチが実行中のため、今回の実行をスキップしました。`);
+    return;
+  }
+
+  try {
+    await taskFn();
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 /**

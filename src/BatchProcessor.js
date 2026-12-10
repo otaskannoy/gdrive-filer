@@ -5,16 +5,23 @@
 const BatchProcessor = {
   /**
    * 書類フォルダの未処理ファイルを解析し、自動リネームを実行する。
+   * 15MB以上〜50MB以下のPDFは先頭ページを部分抽出して解析に渡し、リネームは元ファイルへ行う。
    */
-  runDocuments() {
+  async runDocuments() {
     const startTime = Date.now();
     const folderId = ConfigService.getDocumentFolderId();
     const apiKey = ConfigService.getGeminiApiKey();
     const model = ConfigService.getGeminiModel();
 
-    const state = DriveService.collectFolderState(folderId, CONFIG.MAX_FILES_PER_RUN);
+    const state = DriveService.collectFolderState(folderId, CONFIG.MAX_FILES_PER_RUN, {
+      allowLargePdfPartialExtract: true,
+    });
+    const deferredText =
+      state.deferredLargePdfCount > 0
+        ? `, 大型PDF今回見送り: ${state.deferredLargePdfCount}件`
+        : '';
     console.log(
-      `[DocumentBatch] 開始 - 対象フォルダ: ${state.folder.getName()}, 未処理: ${state.totalPendingCount}件 (今回処理: ${state.pendingFiles.length}件, 15MB超スキップ: ${state.skippedLargeCount}件)`
+      `[DocumentBatch] 開始 - 対象フォルダ: ${state.folder.getName()}, 未処理: ${state.totalPendingCount}件 (今回処理: ${state.pendingFiles.length}件, サイズ上限超スキップ: ${state.skippedLargeCount}件${deferredText})`
     );
 
     if (state.pendingFiles.length === 0) {
@@ -22,26 +29,47 @@ const BatchProcessor = {
       return;
     }
 
-    const summary = this.iteratePendingFiles_(state.pendingFiles, startTime, (file) => {
-      const oldName = file.getName();
-      const mimeType = file.getMimeType();
-      const analysis = GeminiService.analyzeDocument(file.getBlob(), apiKey, model);
+    const summary = await this.iteratePendingFilesAsync_(
+      state.pendingFiles,
+      startTime,
+      async (file) => {
+        const oldName = file.getName();
+        const mimeType = file.getMimeType();
+        let analysisBlob;
 
-      const renamed = this.buildRenamedMetadata_(
-        analysis,
-        oldName,
-        mimeType,
-        state.existingLowerNames,
-        true
-      );
+        if (file.getSize() >= CONFIG.MAX_FILE_SIZE_BYTES && mimeType === CONFIG.PDF_MIME_TYPE) {
+          const extracted = await PdfService.extractLeadingPagesBlob(file.getBlob(), oldName);
+          if (!extracted) {
+            console.warn(`[DocumentBatch] 部分抽出後もサイズ上限以上のためスキップ: "${oldName}"`);
+            return { skipped: true };
+          }
+          console.log(
+            `[DocumentBatch] 大型PDF部分抽出: "${oldName}" (${extracted.totalPages}ページ中 先頭${extracted.extractedPages}ページ, ${(extracted.byteLength / (1024 * 1024)).toFixed(2)} MB)`
+          );
+          analysisBlob = extracted.blob;
+        } else {
+          analysisBlob = file.getBlob();
+        }
 
-      DriveService.renameFile(file, renamed.newFileName);
-      console.log(`[DocumentBatch] リネーム完了: "${oldName}" -> "${renamed.newFileName}"`);
-    });
+        const analysis = GeminiService.analyzeDocument(analysisBlob, apiKey, model);
+
+        const renamed = this.buildRenamedMetadata_(
+          analysis,
+          oldName,
+          mimeType,
+          state.existingLowerNames,
+          true
+        );
+
+        DriveService.renameFile(file, renamed.newFileName);
+        console.log(`[DocumentBatch] リネーム完了: "${oldName}" -> "${renamed.newFileName}"`);
+        return { skipped: false };
+      }
+    );
 
     const remaining = Math.max(0, state.totalPendingCount - summary.processedCount);
     console.log(
-      `[DocumentBatch] 終了 - 成功: ${summary.succeededCount}件, 失敗: ${summary.errorCount}件, 残り未処理: ${remaining}件`
+      `[DocumentBatch] 終了 - 成功: ${summary.succeededCount}件, スキップ: ${summary.skippedCount}件, 失敗: ${summary.errorCount}件, 残り未処理: ${remaining}件`
     );
   },
 
@@ -217,6 +245,28 @@ const BatchProcessor = {
   },
 
   /**
+   * 実行時間ガードおよびAPI待機時間を評価し、次のファイル処理を継続可能か返す。
+   * @param {number} startTime
+   * @param {number} index
+   * @return {boolean}
+   * @private
+   */
+  prepareBatchStep_(startTime, index) {
+    if (Date.now() - startTime >= CONFIG.MAX_EXECUTION_MS) {
+      console.warn(
+        `[Batch] GAS実行時間上限に近づいたため、${index}件処理時点で今回のバッチを安全に終了します。`
+      );
+      return false;
+    }
+
+    if (index > 0) {
+      Utilities.sleep(CONFIG.API_WAIT_MS);
+    }
+
+    return true;
+  },
+
+  /**
    * 実行時間ガード・API待機時間・ファイル単位のエラー隔離を伴ってファイル一覧を巡回する。
    * @param {GoogleAppsScript.Drive.File[]} pendingFiles
    * @param {number} startTime
@@ -230,15 +280,8 @@ const BatchProcessor = {
     let errorCount = 0;
 
     for (let i = 0; i < pendingFiles.length; i += 1) {
-      if (Date.now() - startTime >= CONFIG.MAX_EXECUTION_MS) {
-        console.warn(
-          `[Batch] GAS実行時間上限に近づいたため、${i}件処理時点で今回のバッチを安全に終了します。`
-        );
+      if (!this.prepareBatchStep_(startTime, i)) {
         break;
-      }
-
-      if (i > 0) {
-        Utilities.sleep(CONFIG.API_WAIT_MS);
       }
 
       const file = pendingFiles[i];
@@ -254,6 +297,44 @@ const BatchProcessor = {
     }
 
     return { processedCount, succeededCount, errorCount };
+  },
+
+  /**
+   * 実行時間ガード・API待機時間・ファイル単位のエラー隔離を伴ってファイル一覧を非同期巡回する。
+   * @param {GoogleAppsScript.Drive.File[]} pendingFiles
+   * @param {number} startTime
+   * @param {function(GoogleAppsScript.Drive.File): Promise<{skipped?: boolean}|void>} handler
+   * @return {Promise<{processedCount: number, succeededCount: number, skippedCount: number, errorCount: number}>}
+   * @private
+   */
+  async iteratePendingFilesAsync_(pendingFiles, startTime, handler) {
+    let processedCount = 0;
+    let succeededCount = 0;
+    let skippedCount = 0;
+    let errorCount = 0;
+
+    for (let i = 0; i < pendingFiles.length; i += 1) {
+      if (!this.prepareBatchStep_(startTime, i)) {
+        break;
+      }
+
+      const file = pendingFiles[i];
+      processedCount += 1;
+
+      try {
+        const result = await handler(file);
+        if (result && result.skipped) {
+          skippedCount += 1;
+        } else {
+          succeededCount += 1;
+        }
+      } catch (err) {
+        errorCount += 1;
+        console.error(`[Batch] ファイル処理失敗 "${file.getName()}": ${err.stack || err.message}`);
+      }
+    }
+
+    return { processedCount, succeededCount, skippedCount, errorCount };
   },
 
   /**

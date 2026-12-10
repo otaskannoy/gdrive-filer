@@ -25,7 +25,7 @@ Googleドライブの指定フォルダに保存された書類・レシート�
 - **GAS制限・レート制限対策**:
   - 1回の実行あたり最大 **20件** 処理 (`MAX_FILES_PER_RUN`)
   - リクエスト間に **4秒** 待機 (`API_WAIT_MS`)
-  - **15MB以上** のファイルはスキップ (`MAX_FILE_SIZE_BYTES`)
+  - **15MB以上** のファイルはスキップ (`MAX_FILE_SIZE_BYTES`)。ただし書類バッチの PDF（**50MB以下**, `MAX_PDF_PARTIAL_SOURCE_BYTES`）は同梱の `@cantoo/pdf-lib` で先頭最大 3 ページ（`PDF_PARTIAL_EXTRACT_PAGES`、超過時は 3→2→1 へ縮小）を部分抽出し、15MB 未満になった場合のみ解析対象とする（1 実行あたり大型 PDF は最大 2 件 `MAX_PDF_PARTIAL_FILES_PER_RUN` までに制限し、暗号化・解析不可・1 ページでも 15MB 以上はスキップ）
   - GAS 6分制限手前（4分30秒）で安全終了 (`MAX_EXECUTION_MS`)
   - `LockService` による多重起動防止、429/5xx 発生時のバックオフリトライ
 
@@ -50,12 +50,15 @@ gdrive-filer/
     ├── appsscript.json     # GASマニフェスト（V8, Asia/Tokyo, Drive API v3, OAuthスコープ）
     ├── Config.js           # 定数 (CONFIG) および PropertiesService 管理 (ConfigService)
     ├── Formatter.js        # 日付・会社名・金額・重複回避ファイル名整形 (Formatter)
+    ├── PdfService.js       # 15MB超書類PDFの先頭ページ部分抽出 (PdfService)
     ├── DriveService.js     # フォルダ走査・未処理判定・リネーム・検索 (DriveService)
     ├── GeminiService.js    # Gemini API 構造化出力クライアント (GeminiService)
     ├── ExcelService.js     # Drive API v3 による .xlsx 変換・追記・読取・上書き (ExcelService)
     ├── NotificationService.js # 未通知レシート明細抽出・HTMLメール送信 (NotificationService)
     ├── BatchProcessor.js   # レシート / 書類バッチの制御 (BatchProcessor)
-    └── Main.js             # トリガー・通知・セットアップ確認用エントリポイント
+    ├── Main.js             # トリガー・通知・セットアップ確認用エントリポイント
+    └── vendor/
+        └── pdf-lib.min.js  # @cantoo/pdf-lib@2.11.1 (MIT) 無改変UMDビルド同梱
 ```
 
 ---
