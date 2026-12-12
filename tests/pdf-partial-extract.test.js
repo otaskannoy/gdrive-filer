@@ -469,8 +469,8 @@ describe('BatchProcessor.runDocuments 大型PDF部分抽出統合とエラー隔
     assert.equal(geminiCalls[1].name, 'scan_large_20mb.pdf');
     assert.deepEqual(await inspectPdfPagesFromSignedBytes(geminiCalls[1].bytes), [201, 202, 203]);
 
-    assert.equal(mockFiles[0].renamedTo, '20261209-テスト株式会社-1000-契約書.pdf');
-    assert.equal(mockFiles[1].renamedTo, '20261209-テスト株式会社-1000-契約書_1.pdf');
+    assert.equal(mockFiles[0].renamedTo, '20261209-テスト株式会社-1000円-契約書.pdf');
+    assert.equal(mockFiles[1].renamedTo, '20261209-テスト株式会社-1000円-契約書_1.pdf');
     assert.equal(mockFiles[2].renamedTo, null);
     assert.equal(mockFiles[3].renamedTo, null);
 
@@ -558,7 +558,7 @@ describe('BatchProcessor.runDocuments 大型PDF部分抽出統合とエラー隔
     assert.equal(mockFiles[0].renamedTo, null);
     assert.equal(mockFiles[1].renamedTo, null);
     assert.equal(mockFiles[2].renamedTo, null);
-    assert.equal(mockFiles[3].renamedTo, '20261209-テスト株式会社-500-通知書.pdf');
+    assert.equal(mockFiles[3].renamedTo, '20261209-テスト株式会社-500円-通知書.pdf');
     assert.ok(warnings.some((w) => w.includes('enc_1.pdf')));
     assert.ok(logs.some((l) => l.includes('大型PDF今回見送り: 1件')));
     assert.ok(logs.some((l) => l.includes('成功: 1件, スキップ: 0件, 失敗: 2件, 残り未処理: 1件')));

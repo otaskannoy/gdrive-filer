@@ -67,6 +67,11 @@ describe('Formatter.isAlreadyRenamed', () => {
     assert.equal(Formatter.isAlreadyRenamed('20261205-店-0円.pdf'), true);
   });
 
+  it('円あり書類形式をリネーム済みと判定する', () => {
+    assert.equal(Formatter.isAlreadyRenamed('20261205-市役所-0円-住民票.PDF'), true);
+    assert.equal(Formatter.isAlreadyRenamed('20261205-電力会社-4500円-請求書_2.jpeg'), true);
+  });
+
   it('未処理ファイル名を未リネームと判定する', () => {
     assert.equal(Formatter.isAlreadyRenamed('scan_0001.pdf'), false);
     assert.equal(Formatter.isAlreadyRenamed('20261205-store.pdf'), false);
@@ -78,6 +83,9 @@ describe('Formatter.isAlreadyRenamed', () => {
     assert.equal(Formatter.isAlreadyRenamed('20261205-store-100円円.pdf'), false);
     assert.equal(Formatter.isAlreadyRenamed('20261205-store-abc円.pdf'), false);
     assert.equal(Formatter.isAlreadyRenamed('20261205-store-円.pdf'), false);
+    assert.equal(Formatter.isAlreadyRenamed('20261205-store-100円円-請求書.pdf'), false);
+    assert.equal(Formatter.isAlreadyRenamed('20261205-store-abc円-請求書.pdf'), false);
+    assert.equal(Formatter.isAlreadyRenamed('20261205-store-円-請求書.pdf'), false);
   });
 });
 
@@ -367,16 +375,11 @@ describe('Formatter.buildUniqueFileName', () => {
     assert.equal(Formatter.isAlreadyRenamed(result), true);
   });
 
-  it('title 指定時は書類形式（円なし）のファイル名を返す', () => {
-    const result = Formatter.buildUniqueFileName(
-      '20261205',
-      '市役所',
-      0,
-      '.pdf',
-      new Set(),
-      '住民票'
-    );
-    assert.equal(result, '20261205-市役所-0-住民票.pdf');
+  it('title 指定時は書類形式（円付き）のファイル名を返し、追跡セットへ小文字で登録する', () => {
+    const names = new Set();
+    const result = Formatter.buildUniqueFileName('20261205', '市役所', 0, '.pdf', names, '住民票');
+    assert.equal(result, '20261205-市役所-0円-住民票.pdf');
+    assert.equal(names.has('20261205-市役所-0円-住民票.pdf'), true);
     assert.equal(Formatter.isAlreadyRenamed(result), true);
   });
 
@@ -392,9 +395,9 @@ describe('Formatter.buildUniqueFileName', () => {
   });
 
   it('生成した書類ファイル名（重複連番含む）はリネーム済み判定に一致する', () => {
-    const names = new Set(['20261205-店-100-請求書.jpg']);
+    const names = new Set(['20261205-店-100円-請求書.jpg']);
     const result = Formatter.buildUniqueFileName('20261205', '店', 100, '.jpg', names, '請求書');
-    assert.equal(result, '20261205-店-100-請求書_1.jpg');
+    assert.equal(result, '20261205-店-100円-請求書_1.jpg');
     assert.equal(Formatter.isAlreadyRenamed(result), true);
   });
 });

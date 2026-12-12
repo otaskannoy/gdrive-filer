@@ -1279,3 +1279,23 @@
 - **[FACT-20261209-05]** PR #22 レビュー統合判定（`#issuecomment-7550616345`）のマージ条件 3 点を受け、以下の対応を実施した。(1) `src/Config.js` に `MAX_PDF_PARTIAL_FILES_PER_RUN: 2` を追加し、`src/DriveService.js` `collectFolderState` で 1 実行あたりの大型 PDF（15MB〜50MB）採用数を最大 2 件に制限・超過分は `deferredLargePdfCount` として見送りつつ後続の通常書類を引き続き採用する飢餓対策と `BatchProcessor.runDocuments` の開始ログ出力を追加した。(2) `.prettierignore` を従来 3 行（`node_modules/`, `package-lock.json`, `doc/devlog-*.md`）＋ `src/vendor/` の 4 行構成へ復元した。(3) `AGENTS.md` 第 4.5 節へ大型 PDF 1 実行上限 2 件と `PdfService.ensureRuntimeShims_` の `globalThis` 補完注記を追加し、PR #22 本文へ実機チェック項目 3 点を追記する準備を行った（根拠: PR #22 コメント、`git diff`、`main:.prettierignore`）。
 - **[FACT-20261209-06]** `tests/pdf-partial-extract.test.js` に `DriveService.collectFolderState` の大型 PDF 5 件＋通常 3 件飢餓防止テスト、および `BatchProcessor.runDocuments` の暗号化 PDF 3 件＋末尾通常書類 1 件飢餓防止統合テストを追加した。修正後の検証で `npm test`（**59 tests / 18 suites / 59 pass / 0 fail**）、`npm run lint`（0 エラー）、`npm run format:check`（合格）、`python3 scripts/check_devlog.py`（PASS）、および `src/vendor/pdf-lib.min.js` SHA-256 不変を確認する（根拠: 各コマンド実行結果）。
 - **[DECISION]** `FACT-20261209-05`〜`06` に基づき、修正内容を `feat/issue-21-pdf-partial-extract` へコミット・プッシュし、PR #22 本文の実機チェックリスト更新およびレビューコメント返信を行う。実機確認（50MB 級完走・飢餓防止・`async` トリガーロック解放順）はマージ・`clasp push` 後に実施する。
+
+---
+
+## [Session: 2026-12-12 17:42 JST (Antigravity)] 書類ファイル名金額への「円」付与
+
+- **担当AI**: Antigravity (実行モデル / 正確なモデル名・バージョン番号は実行環境から取得できないため記載不可)
+- **議論テーマ**: ユーザー指示に基づく書類リネームファイル名金額末尾への「円」付与（`YYYYMMDD-会社名-金額円-タイトル.拡張子`）、既存円なし書類ファイルの後方互換維持、およびテスト・仕様・記録の更新
+- **前提確認**:
+  - `AGENTS.md` 全文、`doc/handover.md`（同期元: `2026-12-09 21:18 JST` セッション）、および `doc/devlog-0001.md` の直近セッション（`2026-12-09 21:01 JST`・`21:18 JST`）を確認した。過去の既記録セクションは `AGENTS.md` と `doc/handover.md` に集約済みのため全文は再読していない。
+  - `src/Formatter.js`、`src/Config.js`、`src/BatchProcessor.js`、`tests/formatter.test.js`、`tests/pdf-partial-extract.test.js`、`README.md`、過去のレシート「円」付与コミット（`9f2dc92`）、および `main` の PR #22 マージ（`1f9f252`）と 2026-12-10 `clasp push` 完了状況を確認した。
+  - GAS 実機での `runDocumentBatch` 実行（実書類ファイルでの「円」付きリネームおよび PR #22 大型 PDF 部分抽出）は本セッションでは未確認である。
+- **関連コミット**: 未コミット（作業ブランチ: `feat/document-filename-yen`、基準コミット: `1f9f252`）
+- **変更ファイル**: `src/Formatter.js`, `tests/formatter.test.js`, `tests/pdf-partial-extract.test.js`, `README.md`, `AGENTS.md`, `doc/devlog-0001.md`, `doc/handover.md`
+
+### 事実・決定記録
+
+- **[FACT-20261212-01]** 2026-12-10 に PR #22 が `main`（`1f9f252`）へマージされ、`clasp push` で 11 ファイル（`src/PdfService.js`, `src/vendor/pdf-lib.min.js` 含む）が GAS へ反映済みであることを踏まえ、本セッションではクリーンな `main`（`1f9f252`）から作業ブランチ `feat/document-filename-yen` を作成した（根拠: `git log`、前回実行結果）。
+- **[FACT-20261212-02]** `src/Formatter.js` の `Formatter.buildUniqueFileName` を修正し、`title` 指定時（書類）のファイル名組み立てを `${dateYyyyMmDd}-${companyName}-${amount}円-${title}` に変更して JSDoc も更新した。`src/Config.js` の `RENAMED_FILE_PATTERN`（`/^\d{8}-[^-]+-\d+円?(?:-[^-]+)?(?:_\d+)?\.(pdf|jpe?g)$/i`）は既に第 3 セグメント `\d+円?` と任意の第 4 セグメント `(?:-[^-]+)?` の組み合わせに対応しているため変更不要であり、従来の円なし書類（例: `20261205-市役所-0-住民票.PDF`）も引き続きリネーム済みと判定される後方互換性を維持した（根拠: `src/Formatter.js`、`src/Config.js`）。
+- **[FACT-20261212-03]** `tests/formatter.test.js`（円あり書類形式の `isAlreadyRenamed` 判定追加、4 セグメント不正円あり形式の拒否追加、`buildUniqueFileName` の書類期待値更新）および `tests/pdf-partial-extract.test.js`（`BatchProcessor.runDocuments` 統合テスト 3 箇所の期待値更新）を更新し、`README.md` と `AGENTS.md` 第 4.2 節の書類リネーム形式を `YYYYMMDD-会社名-金額円-タイトル.拡張子` へ更新した。検証として `npm test`（**60 tests / 18 suites / 60 pass / 0 fail**）、`npm run lint`（終了コード 0）、`npm run format:check`（`All matched files use Prettier code style!`）の合格を確認した（根拠: 各ファイル差分・コマンド実行結果）。
+- **[DECISION]** `FACT-20261212-01`〜`03` に基づき、書類リネームファイル名金額末尾への「円」付与の実装・テスト・仕様更新を `feat/document-filename-yen` 上で完了とし、コミット・マージ・`clasp push` はユーザー確認後に実施する。
