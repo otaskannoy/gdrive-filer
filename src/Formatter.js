@@ -297,8 +297,8 @@ const Formatter = {
 
   /**
    * 既存ファイル名と重複しないリネーム後ファイル名を組み立て、追跡セットに登録する。
-   * title 未指定時（レシート）は金額末尾に「円」を付ける（例: 20261205-店-540円.pdf）。
-   * title 指定時（書類）は従来どおり円なし形式（例: 20261205-会社-1200-契約書.pdf）を維持する。
+   * レシート（title 未指定）および書類（title 指定）ともに金額末尾に「円」を付ける
+   * （例: 20261205-店-540円.pdf / 20261205-会社-1200円-契約書.pdf）。
    * @param {string} dateYyyyMmDd
    * @param {string} companyName
    * @param {number} amount
@@ -309,7 +309,7 @@ const Formatter = {
    */
   buildUniqueFileName(dateYyyyMmDd, companyName, amount, extension, existingLowerNamesSet, title) {
     const base = title
-      ? `${dateYyyyMmDd}-${companyName}-${amount}-${title}`
+      ? `${dateYyyyMmDd}-${companyName}-${amount}円-${title}`
       : `${dateYyyyMmDd}-${companyName}-${amount}円`;
     let candidate = `${base}${extension}`;
     let counter = 1;
