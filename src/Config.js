@@ -5,6 +5,8 @@
 const CONFIG = {
   DEFAULT_GEMINI_MODEL: 'gemini-3.8-flash',
   DEFAULT_EXCEL_FILE_NAME: '家計簿_レシート記録.xlsx',
+  DEFAULT_COMPANY_DICT_FILE_NAME: 'gdrive-filer-名寄せ辞書.xlsx',
+  COMPANY_DICT_SHEET_NAME: '店舗名',
 
   // GAS実行制限・Gemini APIレート制限対策
   MAX_FILES_PER_RUN: 20,
@@ -67,6 +69,7 @@ const CONFIG = {
     PENDING_RECEIPT_RENAMES: 'PENDING_RECEIPT_RENAMES',
     NOTIFICATION_EMAIL: 'NOTIFICATION_EMAIL',
     NOTIFICATION_LAST_RECORDED_AT: 'NOTIFICATION_LAST_RECORDED_AT',
+    COMPANY_DICT_FILE_NAME: 'COMPANY_DICT_FILE_NAME',
   },
 };
 
@@ -124,6 +127,14 @@ const ConfigService = {
     return this.getOptionalProperty(
       CONFIG.PROPERTY_KEYS.EXCEL_FILE_NAME,
       CONFIG.DEFAULT_EXCEL_FILE_NAME
+    );
+  },
+
+  /** @return {string} */
+  getCompanyDictFileName() {
+    return this.getOptionalProperty(
+      CONFIG.PROPERTY_KEYS.COMPANY_DICT_FILE_NAME,
+      CONFIG.DEFAULT_COMPANY_DICT_FILE_NAME
     );
   },
 

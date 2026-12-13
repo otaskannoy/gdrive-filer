@@ -51,6 +51,7 @@ gdrive-filer/
     ├── appsscript.json     # GASマニフェスト（V8, Asia/Tokyo, Drive API v3, OAuthスコープ）
     ├── Config.js           # 定数 (CONFIG) および PropertiesService 管理 (ConfigService)
     ├── Formatter.js        # 日付・会社名・金額・重複回避ファイル名整形 (Formatter)
+    ├── CompanyNormalizer.js # 店舗・会社名のルール正規化および名寄せ辞書照合 (CompanyNormalizer)
     ├── PdfService.js       # 15MB超書類PDFの先頭ページ部分抽出 (PdfService)
     ├── DriveService.js     # フォルダ走査・未処理判定・リネーム・検索 (DriveService)
     ├── GeminiService.js    # Gemini API 構造化出力クライアント (GeminiService)
@@ -106,6 +107,11 @@ gdrive-filer/
 - **同時編集の禁止時間帯**: バッチ実行同士は `LockService` で排他制御されますが、家族が Excel でファイルを開いて編集中にバッチが上書きすると編集内容が失われます。**定期実行トリガーの時間帯（例: 午前2時〜3時台）は Excel を開いて編集しない**運用としてください。
 - **上書き前の自動世代バックアップ（7日間保持）**: 既存 `.xlsx` を上書きする直前に、元の `.xlsx` バイナリをそのまま `<ファイル名>_backup_yyyyMMdd_HHmmss.xlsx` としてバックアップコピーします。作成から **7日間** を経過したバックアップは自動整理（ゴミ箱移動）されます。保存先は `BACKUP_FOLDER_ID`（任意）またはレシートフォルダ配下の `backup` サブフォルダです。
 
+### 月次レポート店舗名正規化・名寄せ辞書（任意）
+- **適用範囲**: 月次レポート（`runMonthlyReportTask`）の店舗別上位（`topStores`）集計・表示にのみ適用されます（Excel 記帳値・リネームファイル名・日次記帳通知 `runNotificationTask` は変更されません）。
+- **ルール正規化**: ① NFKC 正規化 → ② 法人格表記（`株式会社` / `有限会社` 等）および括弧付き略称（`(株)` / `(有)` 等）の削除 → ③ 記号・空白の削除（英字大小・数字・ひらがな・中黒 `・` 除くカタカナ・長音 `ー`・漢字を保持、空文字時は `不明`）。
+- **名寄せ辞書（任意 `.xlsx`）**: レシートフォルダ直下に `gdrive-filer-名寄せ辞書.xlsx`（`COMPANY_DICT_FILE_NAME` で変更可、シート名 `店舗名`／不在時は先頭シートへフォールバック、1列目 `元の表記`・2列目 `正規化後の表記`）を置くと、ルール正規化後の小文字キー完全一致（1パスのみ参照・重複キー先勝ち）で正式名へ名寄せします。辞書未登録の店舗はルール正規化のみで集計し、辞書ファイル存在時のみ実行ログへ未登録店舗一覧（重複除去済み）を出力します。
+
 ---
 
 ## セットアップ手順
@@ -159,6 +165,7 @@ GASエディタ左メニュー「プロジェクトの設定（歯車アイコ�
 | `GEMINI_MODEL` | 任意 | 使用するGeminiモデル名（デフォルト: `gemini-3.8-flash`） |
 | `BACKUP_FOLDER_ID` | 任意 | 上書き前 `.xlsx` の世代バックアップ保存先フォルダID（未設定時はレシートフォルダ配下の `backup` サブフォルダを使用） |
 | `NOTIFICATION_EMAIL` | 任意 | レシート記帳明細のHTMLメール通知先アドレス（未設定時は通知機能無効） |
+| `COMPANY_DICT_FILE_NAME` | 任意 | 月次レポート店舗名集計で参照する名寄せ辞書 `.xlsx` ファイル名（デフォルト: `gdrive-filer-名寄せ辞書.xlsx`、レシートフォルダ直下・シート名 `店舗名`） |
 | `NOTIFICATION_LAST_RECORDED_AT` | 自動管理 | 最終通知済みの「記録日時」ウォーターマーク（メール送信成功後に自動更新） |
 
 ### Step 4: 初回権限承認と動作確認

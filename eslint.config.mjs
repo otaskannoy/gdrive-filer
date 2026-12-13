@@ -27,6 +27,7 @@ const MODULE_GLOBALS = {
   BatchProcessor: 'readonly',
   NotificationService: 'readonly',
   ReportService: 'readonly',
+  CompanyNormalizer: 'readonly',
 };
 
 export default [
@@ -152,6 +153,17 @@ export default [
     },
     rules: {
       'no-unused-vars': ['error', { varsIgnorePattern: '^ReportService$' }],
+    },
+  },
+  {
+    files: ['src/CompanyNormalizer.js'],
+    languageOptions: {
+      globals: {
+        CompanyNormalizer: 'off',
+      },
+    },
+    rules: {
+      'no-unused-vars': ['error', { varsIgnorePattern: '^CompanyNormalizer$' }],
     },
   },
   {

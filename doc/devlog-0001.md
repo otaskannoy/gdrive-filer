@@ -1344,3 +1344,29 @@
 - **[FACT-20261213-09]** 独立コードレビューにより `src/ReportService.js` の `formatMomDiff_` における負値差分時のマイナス符号欠落バグ（`diffAmount < 0` / `diffPercent < 0` で符号が空文字 `''` となり `Math.abs` のみ表示されていた）を発見・修正し、あわせて `getPreviousYearMonth_` の月範囲チェック（`1〜12`）と `buildMonthlySummary_` `topStores` での `Formatter.sanitizeCompanyName` 防御適用を追加した。さらに `tests/report.test.js` 末尾へ `formatMomDiff_` 回帰・HTML/テキスト本文・エスケープ・`ReportService.run()`・`Main.runMonthlyReportTask` の統合テスト 10 件（`report.test.js` 計 24 件）を追記した（根拠: `src/ReportService.js`, `tests/report.test.js`）。
 - **[FACT-20261213-10]** `README.md` と `AGENTS.md` 第 4.6 節へ `runMonthlyReportTask` 仕様を反映した後の最終検証で、`npm test`（**99 tests / 26 suites / 99 pass / 0 fail**）、`npm run lint`（終了コード 0）、`npm run format:check`（`All matched files use Prettier code style!`）、および `python3 scripts/check_devlog.py`（PASS）を確認した（根拠: 各検証コマンド実行結果）。
 - **[DECISION]** `FACT-20261213-06`〜`10` に基づき、Issue #25 の実装・レビュー修正・テスト拡充・仕様更新を `feat/issue-25-monthly-report` へコミット・プッシュして `main` 向け PR を作成する。`main` マージ・`clasp push` および GAS 実機での `runMonthlyReportTask` 動作確認後に Issue #25 をクローズする。
+
+---
+
+## [Session: 2026-12-13 17:18 JST (Antigravity)] Issue #28 実装（店舗・会社名表記正規化・名寄せ辞書）および implementer1 検証・レビュー修正
+
+- **担当AI**: Antigravity (プランニング・レビュー・統合検証) / `implementer1` (OpenCode 2.5.1 + Qwen4-35B-A3B FMV 64K)
+- **議論テーマ**: Issue #28（月次レポート店舗集計向けルール正規化＋名寄せ辞書）の仕様確定、`implementer1` 3 チャンク分割実装の実測評価、独立レビューでのバグ修正・テスト拡充・仕様反映
+- **前提確認**:
+  - `AGENTS.md` 全文、`doc/handover.md`（同期元: `2026-12-13 13:45 JST` セッション）、および直前セッション（`2026-12-13 13:45 JST`）を確認した。過去の既記録セクション全文は再読していない。
+  - Issue #28 本文・ユーザー指示（月次レポート `topStores` のみ適用、未登録は変換せず辞書存在時のみ `console.log` 出力、`gdrive-filer-名寄せ辞書.xlsx` / `店舗名` シート、NFKC→法人格削除→記号空白削除＋1パス辞書照合）および `src/Config.js`, `src/ExcelService.js`, `src/ReportService.js`, `src/Main.js`, `eslint.config.mjs`, `tests/report.test.js` を確認した。
+  - 実際の Google Apps Script エディタおよび実 Google Drive 上の `.xlsx` 変換・メール送信実機テストはローカル環境から未実施である。
+- **関連コミット**: 未コミット（`feat/issue-28-company-normalizer`、基準コミット `main` `abf3c5b`）
+- **変更ファイル**: `eslint.config.mjs`, `src/Config.js`, `src/ExcelService.js`, `src/CompanyNormalizer.js`, `src/ReportService.js`, `src/Main.js`, `tests/report.test.js`, `tests/company-normalizer.test.js`, `README.md`, `AGENTS.md`, `doc/devlog-0001.md`, `doc/handover.md`
+
+### 事実・決定記録
+
+- **[FACT-20261213-11]** Issue #25 / PR #27 が `main`（`abf3c5b`）へマージされ、`clasp push`（12 ファイル）完了後、ユーザー確認を経て Issue #28 の仕様 5 項目を確定してコメント追記（`#issuecomment-7667099181`）し、`main`（`abf3c5b`）から `feat/issue-28-company-normalizer` を作成した。事前配線として `eslint.config.mjs`（`CompanyNormalizer` 宣言・ルール追加）、`src/Config.js`（`DEFAULT_COMPANY_DICT_FILE_NAME`, `COMPANY_DICT_SHEET_NAME`, `PROPERTY_KEYS.COMPANY_DICT_FILE_NAME`, `getCompanyDictFileName()`）、`src/ExcelService.js`（`readSheetRows` および共通クリーンアップ `removeTempSpreadsheet_`）を追加し、`npm test` 99/99 pass・`lint`・`format:check` 合格を確認した（根拠: `gh issue comment`, `git log`, 実行結果）。
+- **[FACT-20261213-12]** `implementer1`（155H / `/new` 切替）への 3 チャンク委譲実績は以下の通り（全行程で `ErrorDeviceLost` 0 回・HTTP 500 0 回）:
+  - Chunk 1（`TASK-028-01`: `src/CompanyNormalizer.js` 新規作成 204 行）: **14 分 17 秒**（`856.59s` / `11.9 tok/s` / `29.3K (45%)` / `n_prompt_tokens: 29256` / Compaction 0 回）、独立検証で 99/99 pass・`lint`・`format:check` 合格。なお本チャンク内の中間応答で既存の `pdf-partial-extract.test.js` が 1 件失敗した旨を誤報告したが、実際のローカル検証では 99/99 pass だった。
+  - Chunk 2（`TASK-028-02`: `src/ReportService.js` 組み込み＋`tests/report.test.js` 更新）: **13 分 8 秒**（`787.07s` / `12.1 tok/s` / `32.8K (50%)` / `n_prompt_tokens: 32828` / Compaction 0 回）、独立検証で **100/100 pass**・`lint`・`format:check` 合格。
+  - Chunk 3（`TASK-028-03`: `tests/company-normalizer.test.js` 352 行・11 件）: `report` 統合アサーションで店名 `'未登録店舗'` と `!emailBody.includes('未登録')` が自己衝突した点等のデバッグにより文脈 `47.8K (73%)` から 1 回目の Compaction が発動し、`run_chunk.py` は 40 分タイムアウト（`2400.04s`, `prompt_rc: 1`）となったが、直後に OpenCode 側で完了（`11.3 tok/s`, `40.4K (62%)`, 111/111 pass）した（根拠: `/tmp/gdrive-filer-herdr/ISSUE-28/` 各ログおよび独立実行結果）。
+- **[FACT-20261213-13]** 独立コードレビューにより、以下を検出・修正しテストを補強した（根拠: `src/CompanyNormalizer.js`, `src/Main.js`, `tests/company-normalizer.test.js`）:
+  - `src/CompanyNormalizer.js` の `abbreviations` で `(株)`・`(有)`・`(資)`・`(学)`・`(福)`・`(名)` 等を正規表現エスケープせず `new RegExp(abbr, 'gi')` へ渡していたため括弧外の通常文字（「有楽町」「資生堂」「福岡大学」等）まで削除される重大バグ、および `legalForms` で `'協同組合'` が `'生活協同組合'` より先に出現して部分置換漏れし得るバグを、事前コンパイル済み正規表現（`LEGAL_FORM_REGEX` 長順・`LEGAL_ABBR_REGEX` リテラル括弧エスケープ）へ置換して修正。あわせて `buildDictionaryMap` に `Array.isArray(row)` ガードと `Formatter.sanitizeCellText` による 2 列目正規化、`loadCompanyDictionary` に null 安全ガードを追加。
+  - `src/Main.js` の `checkConfig()` に `COMPANY_DICT_FILE_NAME` の設定名と辞書ファイル有無表示を追加。
+  - `tests/company-normalizer.test.js` に半角カナ・全角数字・通常語保護・大文字小文字無視の辞書照合・不正行スキップ・重複排除ログ・`ExcelService.readSheetRows`（不在時/対象シート/`fallbackToFirstSheet`/例外時 `finally` 削除）4 件を補強（合計 **115 tests / 30 suites / 115 pass / 0 fail**）。
+- **[DECISION]** `FACT-20261213-11`〜`13` に基づき、ドキュメント（`README.md`, `AGENTS.md`, `doc/devlog-0001.md`, `doc/handover.md`）と全検証結果を揃えた上でユーザーへレビュー完了報告を行い、コミット・PR 作成へ進むか確認する。なおマージ・`clasp push` 後、GAS 実機での `runMonthlyReportTask`（辞書あり・なし）および `checkConfig()` 確認をもって Issue #28 の完了条件を満たす。

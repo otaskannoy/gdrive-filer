@@ -202,15 +202,85 @@ const ExcelService = {
 
       return { exists: true, fileUrl, rows };
     } finally {
-      if (tempSpreadsheetId) {
-        try {
-          Drive.Files.remove(tempSpreadsheetId, { supportsAllDrives: true });
-        } catch (cleanupError) {
-          console.error(
-            `[Excel] 一時スプレッドシート (ID: ${tempSpreadsheetId}) の削除に失敗しました: ${cleanupError.message}`
-          );
-        }
+      this.removeTempSpreadsheet_(tempSpreadsheetId);
+    }
+  },
+
+  /**
+   * 任意シートのデータ行（2行目以降）を表示文字列配列として読み取る。
+   * 1行目はヘッダー行とみなしスキップする。
+   *
+   * @param {string} folderId 対象フォルダID
+   * @param {string} excelFileName 対象Excelファイル名
+   * @param {string} sheetName 優先シート名
+   * @param {{fallbackToFirstSheet?: boolean}} [options] 読取オプション
+   * @return {{exists: boolean, fileUrl: string, sheetName: string, rows: Array<Array<string>>}}
+   */
+  readSheetRows(folderId, excelFileName, sheetName, options = {}) {
+    const existingFile = DriveService.findFileByNameInFolder(
+      folderId,
+      excelFileName,
+      CONFIG.EXCEL_MIME_TYPE
+    );
+
+    if (!existingFile) {
+      return { exists: false, fileUrl: '', sheetName: '', rows: [] };
+    }
+
+    const fileUrl = existingFile.getUrl();
+    let tempSpreadsheetId = null;
+
+    try {
+      const copied = Drive.Files.copy(
+        {
+          name: `_tmp_gdrive_filer_sheet_read_${Date.now()}`,
+          mimeType: CONFIG.SPREADSHEET_MIME_TYPE,
+        },
+        existingFile.getId(),
+        { supportsAllDrives: true }
+      );
+      tempSpreadsheetId = copied.id;
+
+      const spreadsheet = SpreadsheetApp.openById(tempSpreadsheetId);
+      let sheet = sheetName ? spreadsheet.getSheetByName(sheetName) : null;
+      if (!sheet && options.fallbackToFirstSheet) {
+        const sheets = spreadsheet.getSheets();
+        sheet = sheets.length > 0 ? sheets[0] : null;
       }
+
+      if (!sheet) {
+        return { exists: true, fileUrl, sheetName: '', rows: [] };
+      }
+
+      const resolvedSheetName = sheet.getName();
+      const lastRow = sheet.getLastRow();
+      const lastCol = sheet.getLastColumn();
+      if (lastRow < 2 || lastCol < 1) {
+        return { exists: true, fileUrl, sheetName: resolvedSheetName, rows: [] };
+      }
+
+      const rows = sheet.getRange(2, 1, lastRow - 1, lastCol).getDisplayValues();
+      return { exists: true, fileUrl, sheetName: resolvedSheetName, rows };
+    } finally {
+      this.removeTempSpreadsheet_(tempSpreadsheetId);
+    }
+  },
+
+  /**
+   * 一時スプレッドシートを確実に削除する。
+   *
+   * @param {string|null} tempSpreadsheetId 一時スプレッドシートID
+   */
+  removeTempSpreadsheet_(tempSpreadsheetId) {
+    if (!tempSpreadsheetId) {
+      return;
+    }
+    try {
+      Drive.Files.remove(tempSpreadsheetId, { supportsAllDrives: true });
+    } catch (cleanupError) {
+      console.error(
+        `[Excel] 一時スプレッドシート (ID: ${tempSpreadsheetId}) の削除に失敗しました: ${cleanupError.message}`
+      );
     }
   },
 

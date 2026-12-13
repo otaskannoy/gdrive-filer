@@ -55,7 +55,10 @@ function createReportContext(overrides = {}) {
         getProperty: () => 'dummy',
       }),
     },
-    ExcelService: overrides.ExcelService || {},
+    ExcelService: {
+      readSheetRows: () => ({ exists: false, fileUrl: '', sheetName: '', rows: [] }),
+      ...(overrides.ExcelService || {}),
+    },
     DriveService: overrides.DriveService || {},
     MailApp: overrides.MailApp || {},
     LockService: overrides.LockService || {
@@ -85,6 +88,7 @@ function createReportContext(overrides = {}) {
   const files = [
     path.join('src', 'Config.js'),
     path.join('src', 'Formatter.js'),
+    path.join('src', 'CompanyNormalizer.js'),
     path.join('src', 'NotificationService.js'),
     path.join('src', 'ReportService.js'),
     path.join('src', 'Main.js'),
@@ -96,7 +100,7 @@ function createReportContext(overrides = {}) {
   }
 
   const exports = vm.runInContext(
-    '({ CONFIG, ConfigService, Formatter, NotificationService, ReportService, runMonthlyReportTask, setupTriggers, clearTriggers })',
+    '({ CONFIG, ConfigService, Formatter, CompanyNormalizer, NotificationService, ReportService, runMonthlyReportTask, setupTriggers, clearTriggers })',
     context
   );
 
@@ -311,24 +315,54 @@ describe('ReportService.buildMonthlySummary_', () => {
     assert.equal(result.paymentMethods[3].label, '現金');
   });
 
-  it('topStoresはsanitizeCompanyName適用後の完全一致で合算・ソートされる', () => {
+  it('topStoresはCompanyNormalizerのルール正規化＋名寄せ辞書適用で合算・ソートされる', () => {
     const { exports } = createReportContext();
+    // 名寄せ辞書: ルール正規化名 → 正式名（キーは小文字）
+    const dictionaryMap = new Map([['スーパーa', 'スーパーA']]);
     const targetItems = [
       { category: '家計', amount: 1000, companyName: 'スーパーA', warning: '' },
-      { category: '家計', amount: 2000, companyName: 'スーパー A', warning: '' }, // サニタイズで空白除去され同一視されない
-      { category: '家計', amount: 1500, companyName: 'スーパーA', warning: '' },
+      { category: '家計', amount: 2000, companyName: 'スーパー A', warning: '' }, // ルール正規化で空白除去され同一視される
+      { category: '家計', amount: 1500, companyName: '株式会社スーパーA', warning: '' }, // 法人格除去で同一視される
     ];
     const previousItems = [];
 
+    const result = exports.ReportService.buildMonthlySummary_(
+      targetItems,
+      previousItems,
+      dictionaryMap
+    );
+
+    // 3件すべて 'スーパーA' に統合合算（1000+2000+1500=4500）され1店舗のみ
+    assert.equal(result.topStores.length, 1);
+    assert.equal(result.topStores[0].label, 'スーパーA');
+    assert.equal(result.topStores[0].count, 3);
+    assert.equal(result.topStores[0].amount, 4500);
+    // 辞書登録済み（registered: true）のため未登録店舗一覧は空
+    assert.deepEqual(Array.from(result.unregisteredStores), []);
+  });
+
+  it('topStoresは辞書なしでもルール正規化で統合合算され、未登録店舗がunregisteredStoresに列挙される', () => {
+    const { exports } = createReportContext();
+    const targetItems = [
+      { category: '家計', amount: 1000, companyName: 'スーパーA', warning: '' },
+      { category: '家計', amount: 2000, companyName: 'スーパー A', warning: '' },
+      { category: '家計', amount: 1500, companyName: '株式会社スーパーA', warning: '' },
+      { category: '家計', amount: 800, companyName: 'カフェB', warning: '' },
+    ];
+    const previousItems = [];
+
+    // 第3引数省略（辞書なし）でも従来どおり動作する
     const result = exports.ReportService.buildMonthlySummary_(targetItems, previousItems);
 
     assert.equal(result.topStores.length, 2);
-    // スーパーA (1000+1500=2500) が最上位
+    // スーパーA (1000+2000+1500=4500) が最上位
     assert.equal(result.topStores[0].label, 'スーパーA');
-    assert.equal(result.topStores[0].amount, 2500);
-    // スーパー A (2000) が2位
-    assert.equal(result.topStores[1].label, 'スーパー A');
-    assert.equal(result.topStores[1].amount, 2000);
+    assert.equal(result.topStores[0].amount, 4500);
+    // カフェB (800) が2位
+    assert.equal(result.topStores[1].label, 'カフェB');
+    assert.equal(result.topStores[1].amount, 800);
+    // ルール正規化名が重複除去されて列挙される
+    assert.deepEqual(Array.from(result.unregisteredStores).sort(), ['カフェB', 'スーパーA']);
   });
 
   it('topStoresは12店舗入力時に上位10件へ制限される', () => {
