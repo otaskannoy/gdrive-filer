@@ -26,6 +26,7 @@ const MODULE_GLOBALS = {
   PdfService: 'readonly',
   BatchProcessor: 'readonly',
   NotificationService: 'readonly',
+  ReportService: 'readonly',
 };
 
 export default [
@@ -143,13 +144,24 @@ export default [
     },
   },
   {
+    files: ['src/ReportService.js'],
+    languageOptions: {
+      globals: {
+        ReportService: 'off',
+      },
+    },
+    rules: {
+      'no-unused-vars': ['error', { varsIgnorePattern: '^ReportService$' }],
+    },
+  },
+  {
     files: ['src/Main.js'],
     rules: {
       'no-unused-vars': [
         'error',
         {
           varsIgnorePattern:
-            '^(runReceiptBatch|runDocumentBatch|runNotificationTask|setupTriggers|clearTriggers|checkConfig)$',
+            '^(runReceiptBatch|runDocumentBatch|runNotificationTask|runMonthlyReportTask|setupTriggers|clearTriggers|checkConfig)$',
         },
       ],
     },

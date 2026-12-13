@@ -30,6 +30,16 @@ function runNotificationTask() {
 }
 
 /**
+ * レシート記帳データから月次レポートをHTMLメールで送信するタスク（手動トリガー登録用エントリポイント）
+ * @param {string=} targetYearMonth 任意の対象年月（例: '2026/11'）。省略時は前月（Asia/Tokyo）
+ */
+function runMonthlyReportTask(targetYearMonth) {
+  withScriptLock_('runMonthlyReportTask', () => {
+    ReportService.run(targetYearMonth);
+  });
+}
+
+/**
  * レシート用・書類用の毎日実行トリガーを時間をずらして独立登録する。
  * 既存の同名ハンドラのトリガーは重複防止のため再作成前に削除する。
  * 通知タスク（runNotificationTask）は運用方針により手動でトリガー登録するため対象外とする。

@@ -1322,3 +1322,25 @@
 - **[FACT-20261213-05]** レビューに基づき、reviewer 側で `tests/notification.test.js` の 3 箇所のアサーション（`paymentMethod` の `<img src=x` エスケープ検証、`href="javascript:` と `href=javascript:` の両検証、正常送信メール本文の区分別合算 `¥2,300`・全体 `¥5,300`・`【区分別集計】`・`【決済手段別集計】` 検証）を補強し、`README.md`・`AGENTS.md` 第 4.6 / 5.2 節を更新したうえで `npm test`（**75 tests / 21 suites / 75 pass / 0 fail**）・`npm run lint`（終了コード 0）・`npm run format:check`（合格）・`python3 scripts/check_devlog.py`（PASS）を確認した（根拠: `git diff`、各検証コマンド実行結果）。
 - **[RESOLVED: Q-20261205-07]** OpenCode の自動題名付けが `reasoning_effort: "low"` を送出して `enable_thinking: false` と衝突し Jinja HTTP 500 を起こしていた事象について、OpenCode 側設定（`"reasoning_effort": null` および `"agents": {"title": {"disabled": true}}`）反映後の本セッション（Chunk 1・2a・2b および 3 回の `/new`）で題名付け待ちおよび HTTP 500 が 0 件であることを実務環境で確認したため、本課題をクローズする（根拠: `FACT-20261213-02〜04`、`llm-knowledge-base` 記録）。
 - **[DECISION]** `FACT-20261213-01`〜`05` に基づき、Issue #24 の実装・テスト補強・仕様および運用知見の更新を `feat/issue-24-notification-summary` へコミット・プッシュして `main` 向け PR を作成する。`main` マージおよび `clasp push` はレビュー・ユーザー指示後に実施し、GAS 実機での `runNotificationTask` 確認後に Issue #24 をクローズする。
+
+---
+
+## [Session: 2026-12-13 13:45 JST (Antigravity)] Issue #25 実装（月次レポートメールタスク）・implementer1 検証とレビュー修正
+
+- **担当AI**: Antigravity (実行モデル / 正確なモデル名・バージョン番号は実行環境から取得できないため記載不可)
+- **議論テーマ**: PR #26 マージ・Issue #24 クローズ後の Issue #25（月次レポートメールタスク `runMonthlyReportTask`）仕様確定（Muse 指摘 6 点反映）、`implementer1` 分割委譲検証、レビューで発見した `formatMomDiff_` マイナス符号バグ修正・統合テスト完成・PR 作成
+- **前提確認**:
+  - `AGENTS.md` 全文、`doc/handover.md`（同期元: `2026-12-13 10:45 JST` セッション）、および直前セッション（`2026-12-13 10:45 JST`）を確認した。過去の既記録セクション全文は再読していない。
+  - Issue #25 本文および Muse の仕様確認コメント（`#issuecomment-7664604900`）、`eslint.config.mjs`、`src/NotificationService.js`、`src/Main.js`、`src/ReportService.js`、`tests/report.test.js` を確認した。
+  - GAS 実機上での `runMonthlyReportTask` メール送信確認（および Issue #21 大型 PDF 実機確認）はローカル環境から未実施である。
+- **関連コミット**: `feat/issue-25-monthly-report` ブランチへローカルコミット・プッシュ・PR 作成予定（基準コミット: `main` `a8bb38a`）
+- **変更ファイル**: `eslint.config.mjs`, `src/NotificationService.js`, `src/Main.js`, `src/ReportService.js`, `tests/report.test.js`, `README.md`, `AGENTS.md`, `doc/devlog-0001.md`, `doc/handover.md`
+
+### 事実・決定記録
+
+- **[FACT-20261213-06]** PR #26（Issue #24）が `main`（`a8bb38a`）へマージ・`clasp push`（11 ファイル）完了後、ユーザーによる GAS 実機での `runNotificationTask` 動作確認完了を受け、完了コメントを追記して Issue #24 をクローズした（根拠: `gh pr merge 26`, `clasp push`, `gh issue close 24`）。
+- **[FACT-20261213-07]** Issue #25 に付いた Muse の仕様確認コメント（`#issuecomment-7664604900`）に対してユーザー合意のうえ推奨案 6 点（1 列目「日付（購入日）」基準、重複警告 `⚠️` 行は合計含算＋件数・注記併記、`NotificationService.buildSummaries` 共通利用＋現行 2 値区分維持、前月比 `±¥`/`±%` 採用・前月 0 円時 `—`、店舗名 `Formatter.sanitizeCompanyName` 後完全一致・上位 10 件、構成比小数第 1 位四捨五入・0 円時 `0.0%`・丸め誤差注記）を返信確定し、`main`（`a8bb38a`）から `feat/issue-25-monthly-report` を作成した（根拠: Issue #25 コメント）。
+- **[FACT-20261213-08]** 事前配線（`eslint.config.mjs` への `ReportService` / `runMonthlyReportTask` 追加、`NotificationService.buildSummaries` 公開化、`Main.js` の `runMonthlyReportTask` 追加および `setupTriggers`/`clearTriggers` 対象外維持）後、`implementer1`（155H）へ `/new` 切替で Chunk 1（`TASK-025-01`: `src/ReportService.js` 484 行、**32 分 42 秒** / `11.5 tok/s` / `45.6K (70%)` / Compaction 0）および Chunk 2（`TASK-025-02`: `tests/report.test.js` 357 行・14 単体テスト、**26 分 30 秒** / `11.5 tok/s` / `49.9K (76%)` / Compaction 0）を完走・`npm test` 89/89 pass させた。Chunk 3（本文＋統合テスト追記）は Compaction 発動後に 40 分タイムアウト（`2400.09s`, `prompt_rc: 1`）となったため `esc esc` で安全停止した（全行程で `ErrorDeviceLost` 0 回・HTTP 500 0 回）（根拠: `/tmp/gdrive-filer-herdr/ISSUE-25/` 各ログ）。
+- **[FACT-20261213-09]** 独立コードレビューにより `src/ReportService.js` の `formatMomDiff_` における負値差分時のマイナス符号欠落バグ（`diffAmount < 0` / `diffPercent < 0` で符号が空文字 `''` となり `Math.abs` のみ表示されていた）を発見・修正し、あわせて `getPreviousYearMonth_` の月範囲チェック（`1〜12`）と `buildMonthlySummary_` `topStores` での `Formatter.sanitizeCompanyName` 防御適用を追加した。さらに `tests/report.test.js` 末尾へ `formatMomDiff_` 回帰・HTML/テキスト本文・エスケープ・`ReportService.run()`・`Main.runMonthlyReportTask` の統合テスト 10 件（`report.test.js` 計 24 件）を追記した（根拠: `src/ReportService.js`, `tests/report.test.js`）。
+- **[FACT-20261213-10]** `README.md` と `AGENTS.md` 第 4.6 節へ `runMonthlyReportTask` 仕様を反映した後の最終検証で、`npm test`（**99 tests / 26 suites / 99 pass / 0 fail**）、`npm run lint`（終了コード 0）、`npm run format:check`（`All matched files use Prettier code style!`）、および `python3 scripts/check_devlog.py`（PASS）を確認した（根拠: 各検証コマンド実行結果）。
+- **[DECISION]** `FACT-20261213-06`〜`10` に基づき、Issue #25 の実装・レビュー修正・テスト拡充・仕様更新を `feat/issue-25-monthly-report` へコミット・プッシュして `main` 向け PR を作成する。`main` マージ・`clasp push` および GAS 実機での `runMonthlyReportTask` 動作確認後に Issue #25 をクローズする。

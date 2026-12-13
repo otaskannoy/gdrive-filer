@@ -20,6 +20,7 @@ Googleドライブの指定フォルダに保存された書類・レシート�
   - `runReceiptBatch`: レシートフォルダを解析し、`.xlsx` へ一括記帳＋自動リネーム
   - `runDocumentBatch`: 書類フォルダを解析し、自動リネーム
   - `runNotificationTask`: `.xlsx` に記帳済みで未通知の明細を抽出し、区分別・決済手段別の集計サマリー付きHTMLメールで通知（手動トリガー登録用・対象0件時はログ記録のみ行って終了）
+  - `runMonthlyReportTask`: `.xlsx` 記帳データを1列目「日付（購入日）」基準で月次集計（全体・区分別構成比・前月比・決済手段別・上位10店舗）し、HTMLメールで通知（手動トリガー登録用・`NOTIFICATION_LAST_RECORDED_AT` 非干渉）
 - **VLMによる直接解析**: ファイル名やDrive標準OCRに依存せず、PDF / JPEG バイナリを Gemini API (`responseMimeType: 'application/json'` + `responseSchema`) へ直接送信して構造化抽出。
 - **Excel (`.xlsx`) 維持更新**: Drive API v3 を使って一時Googleスプレッドシート経由で末尾一括追記し、元の `.xlsx` ファイルIDを保ったままバイナリ上書き更新（共有フォルダ上の家族のExcel利用を妨げません）。
 - **GAS制限・レート制限対策**:
@@ -55,6 +56,7 @@ gdrive-filer/
     ├── GeminiService.js    # Gemini API 構造化出力クライアント (GeminiService)
     ├── ExcelService.js     # Drive API v3 による .xlsx 変換・追記・読取・上書き (ExcelService)
     ├── NotificationService.js # 未通知レシート明細抽出・HTMLメール送信 (NotificationService)
+    ├── ReportService.js    # 月次レシート集計・HTMLメールレポート送信 (ReportService)
     ├── BatchProcessor.js   # レシート / 書類バッチの制御 (BatchProcessor)
     ├── Main.js             # トリガー・通知・セットアップ確認用エントリポイント
     └── vendor/
@@ -164,7 +166,7 @@ GASエディタ左メニュー「プロジェクトの設定（歯車アイコ�
 1. GASエディタ上部の関数選択プルダウンから **`checkConfig`** を選び、「実行」をクリックします。
 2. 初回のみ（または `script.send_mail` スコープ追加後など権限変更時）Google アカウントのアクセス承認ダイアログが表示されるため、Drive・スプレッドシート・外部API接続・トリガー管理・メール送信の権限を許可します。
 3. 実行ログに `[CheckConfig] 設定検証OK` と各フォルダ名・`NOTIFICATION_EMAIL` 設定有無等が表示されることを確認します。
-4. テスト用のレシート / 書類を数件フォルダに入れて、手動で `runReceiptBatch` / `runDocumentBatch` / `runNotificationTask` を実行し、リネーム・`.xlsx` 追記・メール通知が期待通り動くことを確認します。
+4. テスト用のレシート / 書類を数件フォルダに入れて、手動で `runReceiptBatch` / `runDocumentBatch` / `runNotificationTask` / `runMonthlyReportTask` を実行し、リネーム・`.xlsx` 追記・メール通知が期待通り動くことを確認します。
 
 ### Step 5: 定期実行トリガーの登録
 
@@ -174,13 +176,14 @@ GASエディタ左メニュー「プロジェクトの設定（歯車アイコ�
   1. GASエディタ上部の関数選択から **`setupTriggers`** を選択して「実行」をクリック。
   2. `runReceiptBatch`（毎日 02:00台）と `runDocumentBatch`（毎日 03:00台）が自動登録されます。
   3. 登録解除したい場合は `clearTriggers` を実行してください。
-  > 通知タスク（`runNotificationTask`）は運用方針に合わせて手動登録する前提のため、`setupTriggers` / `clearTriggers` の対象外です。
+  > 通知タスク（`runNotificationTask`）および月次レポートタスク（`runMonthlyReportTask`）は運用方針に合わせて手動登録する前提のため、`setupTriggers` / `clearTriggers` の対象外です。
 
 - **方法B（GASエディタのUIから手動登録）**:
   1. 左メニュー「トリガー（時計アイコン）」→「トリガーを追加」。
   2. **レシート用**: 実行する関数 `runReceiptBatch` / イベントのソース `時間主導型` / タイプ `日付ベースのタイマー` / 時刻 `午前2時〜3時`。
   3. **書類用**: 実行する関数 `runDocumentBatch` / イベントのソース `時間主導型` / タイプ `日付ベースのタイマー` / 時刻 `午前3時〜4時`。
   4. **記帳通知用（任意・手動登録）**: 実行する関数 `runNotificationTask` / イベントのソース `時間主導型` / タイプ `日付ベースのタイマー` / 時刻 `午前7時〜8時`（未通知明細がない日はログ記録のみ行って終了します）。
+  5. **月次レポート用（任意・手動登録）**: 実行する関数 `runMonthlyReportTask` / イベントのソース `時間主導型` / タイプ `月ベースのタイマー` / 日付 `毎月3日〜5日` / 時刻 `午前8時〜9時`（既定で前月分を集計。1列目「日付（購入日）」基準のため、月末購入・翌月頭記帳分も拾えるよう月初数日後を推奨）。
 
 ---
 
