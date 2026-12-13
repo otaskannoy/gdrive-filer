@@ -19,7 +19,7 @@ Googleドライブの指定フォルダに保存された書類・レシート�
 - **トリガー分離バッチ実行**:
   - `runReceiptBatch`: レシートフォルダを解析し、`.xlsx` へ一括記帳＋自動リネーム
   - `runDocumentBatch`: 書類フォルダを解析し、自動リネーム
-  - `runNotificationTask`: `.xlsx` に記帳済みで未通知の明細を抽出し、HTMLメールで通知（手動トリガー登録用・対象0件時はログ記録のみ行って終了）
+  - `runNotificationTask`: `.xlsx` に記帳済みで未通知の明細を抽出し、区分別・決済手段別の集計サマリー付きHTMLメールで通知（手動トリガー登録用・対象0件時はログ記録のみ行って終了）
 - **VLMによる直接解析**: ファイル名やDrive標準OCRに依存せず、PDF / JPEG バイナリを Gemini API (`responseMimeType: 'application/json'` + `responseSchema`) へ直接送信して構造化抽出。
 - **Excel (`.xlsx`) 維持更新**: Drive API v3 を使って一時Googleスプレッドシート経由で末尾一括追記し、元の `.xlsx` ファイルIDを保ったままバイナリ上書き更新（共有フォルダ上の家族のExcel利用を妨げません）。
 - **GAS制限・レート制限対策**:

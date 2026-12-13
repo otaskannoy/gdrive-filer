@@ -126,7 +126,7 @@
 - レシートバッチとは独立した通知タスク `runNotificationTask`（`src/NotificationService.js`）として実行し、トリガーはユーザーが GAS エディタから**手動で登録**する（`setupTriggers()` / `clearTriggers()` の自動登録・削除対象には含めない）。
 - `ExcelService.readReceiptRows` で一時スプレッドシート経由（`finally` で確実削除）により `.xlsx` を読み取り、8列目の「記録日時」（`Date` 型・旧 `HH:mm` 形式・新 `yyyy/MM/dd HH:mm:ss` 形式を統一正規化）が `NOTIFICATION_LAST_RECORDED_AT` より後の行を抽出する（初回未設定時は有効行すべてが対象）。
 - `NOTIFICATION_EMAIL` 未設定または未通知明細が 0 件の場合はメールを送信せず、ログ記録のみ行って終了する。
-- 1 件以上ある場合のみ `MailApp.sendEmail` で `警告` 列・合計金額・Excel URL・レシートフォルダ URL を含む HTML メール（動的文字列は `Formatter.escapeHtml` 適用）を送信し、**送信成功後にのみ**最大記録日時でウォーターマークを更新する（at-least-once）。
+- 1 件以上ある場合のみ `MailApp.sendEmail` で区分別（`家計`・`事業用` 固定順）・決済手段別（小計降順→件数降順→コードユニット昇順）集計サマリー、`警告` 列・合計金額・Excel URL・レシートフォルダ URL を含む HTML メール（動的文字列は `Formatter.escapeHtml` 適用）およびプレーンテキストフォールバックを送信し、**送信成功後にのみ**最大記録日時でウォーターマークを更新する（at-least-once）。
 - セキュリティと権限: `checkConfig()` や実行ログにはメールアドレス本体を出力せず（設定有無のみ表示）、`src/appsscript.json` に `https://www.googleapis.com/auth/script.send_mail` スコープを付与する。
 
 ### 4.7 開発・検証上の教訓（GAS / Sheets 境界チェック）
@@ -159,6 +159,7 @@
 - **タスク切替ごとの `/new` 必須**: Qwen4（`implementer1`）を使用する場合は、前タスクの会話コンテキストを持ち越さないため、タスクを切り替えるたびに必ず `/new` を実行してから新しい依頼を送信する。
 - **小粒度分割基準（Compaction 回避）**:
   - 1 回の依頼は「1〜2 ファイル変更・単一目的・3〜5 メソッド単位分割・チャンクごとの `/new` 切替」（長大ファイル読込や全面新規実装を避ける）を維持する。これは **Compaction（会話要約）回避策としてのみ** 有効であり、Vulkan `ErrorDeviceLost` 対策にはならない。
+  - 2026-12-13 の 155H 実務検証では、`n_ctx=65536` 下で OpenCode の自動 Compaction が約 `49K (75%)` 付近で発動することを確認した。新規テスト作成を委譲する場合は、共通 `vm` ヘルパー化（`src/Config.js` の `const ConfigService` 上書きを避けるため `vm.runInContext` 後に `Object.assign(exports.ConfigService, ...)` で差し替え）と「単体テスト／`run()` 統合テスト」の `/new` 分割を明示し、各チャンクを `49K` 未満に収める（155H 新設定 `--cache-ram 2048 --ctx-checkpoints 8`・`title` 停止・`"reasoning_effort": null`・電源モード「最適なパフォーマンス」により `11.6〜12.0 tok/s`、HTTP 500 0 回、`ErrorDeviceLost` 0 回を確認）。
 - **FMV Vulkan 構成と `ErrorDeviceLost` 対策（2026-12-06〜07 確定）**:
   - 従来の Vulkan `ErrorDeviceLost` の引き金は、他プロセスが GPU を同時使用している状態での prefill（Windows WER `LiveKernelEvent 141`、停止直前のコミット急膨張はリセット処理に伴う結果）と特定された。
   - FMV 確定構成では Intel グラフィックスドライバー `32.0.101.9175` ＋ `GGML_VK_MAX_NODES_PER_SUBMIT=1` ＋ `GGML_VK_DISABLE_COOPMAT=1`（`GGML_VK_SERIALIZE_SUBMISSIONS` は既定 off）および `n_ctx=65536`（OpenCode `limit.context: 65536`）を適用する。64K 化により `SMOKE-20261207-01`（19.5K / 13 分 45 秒 / `5.4 tok/s`）および `TASK-002-01-FMV-64K`（24.1K / 20 分 7 秒 / `5.5 tok/s`）のいずれも Compaction 0 回・`ErrorDeviceLost` 0 回で完走した。

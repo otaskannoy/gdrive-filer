@@ -68,13 +68,16 @@ const NotificationService = {
     const subject = `[gdrive-filer] レシート記帳通知: ${extracted.items.length}件 (${todayStr})`;
     const folderUrl = DriveService.getFolderUrl(folderId);
 
+    const summaries = this.buildSummaries_(extracted.items);
+
     const htmlBody = this.buildHtmlBody_(
       extracted.items,
       totalAmount,
       warningCount,
       excelFileName,
       excelData.fileUrl,
-      folderUrl
+      folderUrl,
+      summaries
     );
     const textBody = this.buildTextBody_(
       extracted.items,
@@ -82,7 +85,8 @@ const NotificationService = {
       warningCount,
       excelFileName,
       excelData.fileUrl,
-      folderUrl
+      folderUrl,
+      summaries
     );
 
     try {
@@ -187,6 +191,46 @@ const NotificationService = {
   },
 
   /**
+   * 明細を区分別・決済手段別に集計する。
+   * @param {Array<Object>} items
+   * @return {{categories: Array<{label: string, count: number, amount: number}>, paymentMethods: Array<{label: string, count: number, amount: number}>}}
+   * @private
+   */
+  buildSummaries_(items) {
+    const categoryMap = {
+      家計: { label: '家計', count: 0, amount: 0 },
+      事業用: { label: '事業用', count: 0, amount: 0 },
+    };
+
+    items.forEach((item) => {
+      const key = item.category === '事業用' ? '事業用' : '家計';
+      categoryMap[key].count += 1;
+      categoryMap[key].amount += Number(item.amount || 0);
+    });
+
+    const categories = [categoryMap['家計'], categoryMap['事業用']];
+
+    const paymentMap = new Map();
+    items.forEach((item) => {
+      const label = Formatter.sanitizeCellText(item.paymentMethod, '不明');
+      if (!paymentMap.has(label)) {
+        paymentMap.set(label, { label, count: 0, amount: 0 });
+      }
+      const entry = paymentMap.get(label);
+      entry.count += 1;
+      entry.amount += Number(item.amount || 0);
+    });
+
+    const paymentMethods = Array.from(paymentMap.values()).sort((a, b) => {
+      if (b.amount !== a.amount) return b.amount - a.amount;
+      if (b.count !== a.count) return b.count - a.count;
+      return a.label < b.label ? -1 : a.label > b.label ? 1 : 0;
+    });
+
+    return { categories, paymentMethods };
+  },
+
+  /**
    * HTML形式のメール本文を組み立てる。
    * @param {Array<Object>} items
    * @param {number} totalAmount
@@ -194,10 +238,12 @@ const NotificationService = {
    * @param {string} excelFileName
    * @param {string} fileUrl
    * @param {string} folderUrl
+   * @param {{categories: Array<{label: string, count: number, amount: number}>, paymentMethods: Array<{label: string, count: number, amount: number}>}=} summaries
    * @return {string}
    * @private
    */
-  buildHtmlBody_(items, totalAmount, warningCount, excelFileName, fileUrl, folderUrl) {
+  buildHtmlBody_(items, totalAmount, warningCount, excelFileName, fileUrl, folderUrl, summaries) {
+    const resolvedSummaries = summaries || this.buildSummaries_(items);
     const fileLinkHtml = this.buildSafeLinkHtml_(fileUrl, excelFileName);
     const hasFolderHttpUrl = /^https?:\/\//i.test(String(folderUrl || ''));
     const folderLinkSegment = hasFolderHttpUrl
@@ -235,6 +281,36 @@ const NotificationService = {
       `<p style="margin:0 0 16px;padding:10px 12px;background-color:#f3f4f6;border-radius:6px;">` +
       `<strong>件数:</strong> ${items.length}件 / <strong>合計金額:</strong> ¥${this.formatYen_(totalAmount)}${warningBadgeHtml}` +
       '</p>' +
+      '<table style="border-collapse:collapse;width:auto;font-size:13px;margin:0 0 12px;">' +
+      '<thead><tr style="background-color:#f9fafb;text-align:left;">' +
+      '<th style="padding:6px 8px;border:1px solid #d1d5db;">区分</th>' +
+      '<th style="padding:6px 8px;border:1px solid #d1d5db;text-align:right;">件数</th>' +
+      '<th style="padding:6px 8px;border:1px solid #d1d5db;text-align:right;">小計</th>' +
+      '</tr></thead><tbody>' +
+      resolvedSummaries.categories
+        .map(
+          (entry) =>
+            `<tr><td style="padding:6px 8px;border:1px solid #d1d5db;">${Formatter.escapeHtml(entry.label)}</td>` +
+            `<td style="padding:6px 8px;border:1px solid #d1d5db;text-align:right;white-space:nowrap;">${entry.count}件</td>` +
+            `<td style="padding:6px 8px;border:1px solid #d1d5db;text-align:right;white-space:nowrap;">¥${this.formatYen_(entry.amount)}</td></tr>`
+        )
+        .join('') +
+      '</tbody></table>' +
+      '<table style="border-collapse:collapse;width:auto;font-size:13px;margin:0 0 16px;">' +
+      '<thead><tr style="background-color:#f9fafb;text-align:left;">' +
+      '<th style="padding:6px 8px;border:1px solid #d1d5db;">決済手段</th>' +
+      '<th style="padding:6px 8px;border:1px solid #d1d5db;text-align:right;">件数</th>' +
+      '<th style="padding:6px 8px;border:1px solid #d1d5db;text-align:right;">小計</th>' +
+      '</tr></thead><tbody>' +
+      resolvedSummaries.paymentMethods
+        .map(
+          (entry) =>
+            `<tr><td style="padding:6px 8px;border:1px solid #d1d5db;">${Formatter.escapeHtml(entry.label)}</td>` +
+            `<td style="padding:6px 8px;border:1px solid #d1d5db;text-align:right;white-space:nowrap;">${entry.count}件</td>` +
+            `<td style="padding:6px 8px;border:1px solid #d1d5db;text-align:right;white-space:nowrap;">¥${this.formatYen_(entry.amount)}</td></tr>`
+        )
+        .join('') +
+      '</tbody></table>' +
       '<table style="border-collapse:collapse;width:100%;font-size:13px;">' +
       '<thead>' +
       '<tr style="background-color:#f9fafb;text-align:left;">' +
@@ -262,10 +338,12 @@ const NotificationService = {
    * @param {string} excelFileName
    * @param {string} fileUrl
    * @param {string} folderUrl
+   * @param {{categories: Array<{label: string, count: number, amount: number}>, paymentMethods: Array<{label: string, count: number, amount: number}>}=} summaries
    * @return {string}
    * @private
    */
-  buildTextBody_(items, totalAmount, warningCount, excelFileName, fileUrl, folderUrl) {
+  buildTextBody_(items, totalAmount, warningCount, excelFileName, fileUrl, folderUrl, summaries) {
+    const resolvedSummaries = summaries || this.buildSummaries_(items);
     const hasFolderHttpUrl = /^https?:\/\//i.test(String(folderUrl || ''));
     const lines = [
       'レシート記帳通知',
@@ -274,6 +352,18 @@ const NotificationService = {
       `件数: ${items.length}件 / 合計金額: ¥${this.formatYen_(totalAmount)}${warningCount > 0 ? ` / 重複の疑い: ${warningCount}件` : ''}`,
       '',
     ];
+
+    lines.push('【区分別集計】');
+    resolvedSummaries.categories.forEach((entry) => {
+      lines.push(`- ${entry.label}: ${entry.count}件 / ¥${this.formatYen_(entry.amount)}`);
+    });
+    lines.push('');
+
+    lines.push('【決済手段別集計】');
+    resolvedSummaries.paymentMethods.forEach((entry) => {
+      lines.push(`- ${entry.label}: ${entry.count}件 / ¥${this.formatYen_(entry.amount)}`);
+    });
+    lines.push('');
 
     items.forEach((item, index) => {
       const warningSuffix = item.warning ? ` [${item.warning} 重複の疑い]` : '';
