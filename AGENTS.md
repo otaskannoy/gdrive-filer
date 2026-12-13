@@ -122,12 +122,16 @@
   - `15MB` 以上〜`50MB` 以下（`MAX_PDF_PARTIAL_SOURCE_BYTES`）の書類 PDF は、`src/PdfService.js` が先頭 `3` ページ（`PDF_PARTIAL_EXTRACT_PAGES`）を切り出して `15MB` 未満なら `GeminiService.analyzeDocument` へ渡す（リネームは元ファイルへ実施）。切り出し後も `15MB` 以上なら `3 → 2 → 1` ページへ縮小再試行し、1 ページでも `15MB` 以上、または暗号化・解析不可 PDF はスキップして後続ファイルへ継続する。処理不能な大型 PDF による通常書類の飢餓を防ぐため、1 実行あたりの大型 PDF 採用上限は `2` 件（`MAX_PDF_PARTIAL_FILES_PER_RUN`）とする。
   - **同梱ライブラリと完全性管理**: `src/vendor/pdf-lib.min.js` として `@cantoo/pdf-lib@2.11.1`（MIT、`dist/pdf-lib.min.js`、`616,746` バイト）を外部 CDN 非依存・無改変で同梱する（GAS V8 の `setTimeout` / `clearTimeout` 不在は `PdfService.ensureRuntimeShims_` で `globalThis` へ補完する。GAS は実行ごとにコンテキストが新規のため他スクリプトへの悪影響はない）。npm `dist.integrity` は `sha512-lYuRJFfXgoP8WVE8HYSeoLfDcnSXmjMLmdZS7YvmYHngbcZfiqDOruHrZBqjYizkrNa4ad1yW4WCrPYyb26T3Q==`、同梱 `src/vendor/pdf-lib.min.js` の SHA-256 は `2294a0bb8742d8948ae2d49a60cb6a3600c0b5deae6de198e57fb368d1b79ba9`（`.prettierignore` および `eslint.config.mjs` で除外して改変を防止）。
 
-### 4.6 記帳明細メール通知タスク（Issue #13）
+### 4.6 記帳明細メール通知・月次レポートタスク（Issue #13 / #24 / #25）
 - レシートバッチとは独立した通知タスク `runNotificationTask`（`src/NotificationService.js`）として実行し、トリガーはユーザーが GAS エディタから**手動で登録**する（`setupTriggers()` / `clearTriggers()` の自動登録・削除対象には含めない）。
 - `ExcelService.readReceiptRows` で一時スプレッドシート経由（`finally` で確実削除）により `.xlsx` を読み取り、8列目の「記録日時」（`Date` 型・旧 `HH:mm` 形式・新 `yyyy/MM/dd HH:mm:ss` 形式を統一正規化）が `NOTIFICATION_LAST_RECORDED_AT` より後の行を抽出する（初回未設定時は有効行すべてが対象）。
 - `NOTIFICATION_EMAIL` 未設定または未通知明細が 0 件の場合はメールを送信せず、ログ記録のみ行って終了する。
 - 1 件以上ある場合のみ `MailApp.sendEmail` で区分別（`家計`・`事業用` 固定順）・決済手段別（小計降順→件数降順→コードユニット昇順）集計サマリー、`警告` 列・合計金額・Excel URL・レシートフォルダ URL を含む HTML メール（動的文字列は `Formatter.escapeHtml` 適用）およびプレーンテキストフォールバックを送信し、**送信成功後にのみ**最大記録日時でウォーターマークを更新する（at-least-once）。
 - セキュリティと権限: `checkConfig()` や実行ログにはメールアドレス本体を出力せず（設定有無のみ表示）、`src/appsscript.json` に `https://www.googleapis.com/auth/script.send_mail` スコープを付与する。
+- **月次レポートタスク `runMonthlyReportTask`（`src/ReportService.js`, Issue #25）**:
+  - トリガーは手動登録のみ（`setupTriggers()` / `clearTriggers()` 対象外）とし、既定の対象月は `Asia/Tokyo` 基準の前月（1 月実行時は前年 12 月へ年跨ぎ、任意の `YYYY/MM` 引数指定可）とする。
+  - 月判定は 1 列目「日付（購入日）」基準とし、重複警告（`⚠️`）行も合計に含めつつ警告件数と注記を併記する。区分別・決済手段別集計は `NotificationService.buildSummaries` を共通利用（現行 2 値区分：`事業用` 以外は `家計`）、構成比（%）は小数第 1 位四捨五入（合計 0 円時は `0.0%`、丸め誤差注記あり）、前月比（`±¥` / `±%`、前月 0 円時は `—`）、店舗別上位 10 件は `Formatter.sanitizeCompanyName` 適用後の完全一致で集計する。
+  - 送信先は `NOTIFICATION_EMAIL` を共用し（未設定・`.xlsx` 不在・対象 0 件時はログ記録のみで安全終了、メールアドレス本体非ログ化）、`NOTIFICATION_LAST_RECORDED_AT` ウォーターマークには一切干渉しない。
 
 ### 4.7 開発・検証上の教訓（GAS / Sheets 境界チェック）
 - **暗黙の型変換・TZ 決定の排除**: Sheets へ書き込む日時・日付・コード文字列は暗黙のシリアル型変換を防ぐため `setNumberFormat('@')` 等で型を明示し、シート由来の `Date` 読取時は `CONFIG.TIMEZONE` を決め打ちせず `getDisplayValues()` と `spreadsheet.getSpreadsheetTimeZone()` のどちらが正本かを設計時に必ず確認する。

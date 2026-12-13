@@ -68,7 +68,7 @@ const NotificationService = {
     const subject = `[gdrive-filer] レシート記帳通知: ${extracted.items.length}件 (${todayStr})`;
     const folderUrl = DriveService.getFolderUrl(folderId);
 
-    const summaries = this.buildSummaries_(extracted.items);
+    const summaries = this.buildSummaries(extracted.items);
 
     const htmlBody = this.buildHtmlBody_(
       extracted.items,
@@ -191,12 +191,12 @@ const NotificationService = {
   },
 
   /**
-   * 明細を区分別・決済手段別に集計する。
+   * 明細を区分別・決済手段別に集計する（月次レポートからも共通利用される）。
+   * 注意: 現行の 2 値区分仕様では '事業用' 以外の値はすべて '家計' として扱う（将来区分追加時は要見直し）。
    * @param {Array<Object>} items
    * @return {{categories: Array<{label: string, count: number, amount: number}>, paymentMethods: Array<{label: string, count: number, amount: number}>}}
-   * @private
    */
-  buildSummaries_(items) {
+  buildSummaries(items) {
     const categoryMap = {
       家計: { label: '家計', count: 0, amount: 0 },
       事業用: { label: '事業用', count: 0, amount: 0 },
@@ -231,6 +231,16 @@ const NotificationService = {
   },
 
   /**
+   * 後方互換エイリアス（新規利用は buildSummaries を使用）。
+   * @param {Array<Object>} items
+   * @return {{categories: Array<{label: string, count: number, amount: number}>, paymentMethods: Array<{label: string, count: number, amount: number}>}}
+   * @private
+   */
+  buildSummaries_(items) {
+    return this.buildSummaries(items);
+  },
+
+  /**
    * HTML形式のメール本文を組み立てる。
    * @param {Array<Object>} items
    * @param {number} totalAmount
@@ -243,7 +253,7 @@ const NotificationService = {
    * @private
    */
   buildHtmlBody_(items, totalAmount, warningCount, excelFileName, fileUrl, folderUrl, summaries) {
-    const resolvedSummaries = summaries || this.buildSummaries_(items);
+    const resolvedSummaries = summaries || this.buildSummaries(items);
     const fileLinkHtml = this.buildSafeLinkHtml_(fileUrl, excelFileName);
     const hasFolderHttpUrl = /^https?:\/\//i.test(String(folderUrl || ''));
     const folderLinkSegment = hasFolderHttpUrl
@@ -343,7 +353,7 @@ const NotificationService = {
    * @private
    */
   buildTextBody_(items, totalAmount, warningCount, excelFileName, fileUrl, folderUrl, summaries) {
-    const resolvedSummaries = summaries || this.buildSummaries_(items);
+    const resolvedSummaries = summaries || this.buildSummaries(items);
     const hasFolderHttpUrl = /^https?:\/\//i.test(String(folderUrl || ''));
     const lines = [
       'レシート記帳通知',
