@@ -85,7 +85,7 @@
 ### 4.1 設定管理・セキュリティ
 - APIキーやフォルダIDはソースコードに直書きせず、`PropertiesService.getScriptProperties()` のみで管理する。
   - 必須: `GEMINI_API_KEY`, `RECEIPT_FOLDER_ID`, `DOCUMENT_FOLDER_ID`
-  - 任意: `EXCEL_FILE_NAME`（デフォルト `家計簿_レシート記録.xlsx`）, `GEMINI_MODEL`（デフォルト `gemini-3.8-flash`）, `BACKUP_FOLDER_ID`（未設定時はレシートフォルダ配下の `backup` サブフォルダ）, `NOTIFICATION_EMAIL`（通知先・未設定時は通知無効）
+  - 任意: `EXCEL_FILE_NAME`（デフォルト `家計簿_レシート記録.xlsx`）, `GEMINI_MODEL`（デフォルト `gemini-3.8-flash`）, `BACKUP_FOLDER_ID`（未設定時はレシートフォルダ配下の `backup` サブフォルダ）, `NOTIFICATION_EMAIL`（通知先・未設定時は通知無効）, `COMPANY_DICT_FILE_NAME`（デフォルト `gdrive-filer-名寄せ辞書.xlsx`）
   - 自動管理: `PENDING_RECEIPT_RENAMES`（リネーム未完了退避マップ）, `NOTIFICATION_LAST_RECORDED_AT`（最終通知済み記録日時ウォーターマーク）
 - `.clasp.json` や `.clasprc.json` は `.gitignore` 対象であり、Git へコミットしない（テンプレートは `.clasp.json.example`）。
 - `src/appsscript.json` 以外のルート配下ファイル（`AGENTS.md`, `doc/` 等）は `rootDir: "src"` により `clasp push` 対象外。
@@ -130,7 +130,7 @@
 - セキュリティと権限: `checkConfig()` や実行ログにはメールアドレス本体を出力せず（設定有無のみ表示）、`src/appsscript.json` に `https://www.googleapis.com/auth/script.send_mail` スコープを付与する。
 - **月次レポートタスク `runMonthlyReportTask`（`src/ReportService.js`, Issue #25）**:
   - トリガーは手動登録のみ（`setupTriggers()` / `clearTriggers()` 対象外）とし、既定の対象月は `Asia/Tokyo` 基準の前月（1 月実行時は前年 12 月へ年跨ぎ、任意の `YYYY/MM` 引数指定可）とする。
-  - 月判定は 1 列目「日付（購入日）」基準とし、重複警告（`⚠️`）行も合計に含めつつ警告件数と注記を併記する。区分別・決済手段別集計は `NotificationService.buildSummaries` を共通利用（現行 2 値区分：`事業用` 以外は `家計`）、構成比（%）は小数第 1 位四捨五入（合計 0 円時は `0.0%`、丸め誤差注記あり）、前月比（`±¥` / `±%`、前月 0 円時は `—`）、店舗別上位 10 件は `Formatter.sanitizeCompanyName` 適用後の完全一致で集計する。
+  - 月判定は 1 列目「日付（購入日）」基準とし、重複警告（`⚠️`）行も合計に含めつつ警告件数と注記を併記する。区分別・決済手段別集計は `NotificationService.buildSummaries` を共通利用（現行 2 値区分：`事業用` 以外は `家計`）、構成比（%）は小数第 1 位四捨五入（合計 0 円時は `0.0%`、丸め誤差注記あり）、前月比（`±¥` / `±%`、前月 0 円時は `—`）、店舗別上位 10 件は `CompanyNormalizer`（NFKC → 法人格・括弧略称削除 → 記号空白削除［英字大小・`ー`保持］＋任意の名寄せ辞書 `gdrive-filer-名寄せ辞書.xlsx`［シート `店舗名` / 先頭シートフォールバック、小文字キー完全一致・1パス照合・重複先勝ち、未登録店舗は辞書存在時のみ `console.log` 出力］）で集計する。
   - 送信先は `NOTIFICATION_EMAIL` を共用し（未設定・`.xlsx` 不在・対象 0 件時はログ記録のみで安全終了、メールアドレス本体非ログ化）、`NOTIFICATION_LAST_RECORDED_AT` ウォーターマークには一切干渉しない。
 
 ### 4.7 開発・検証上の教訓（GAS / Sheets 境界チェック）

@@ -63,9 +63,19 @@ const ReportService = {
       return;
     }
 
+    const dictResult = CompanyNormalizer.loadCompanyDictionary(folderId);
+
     const previousExtracted = this.extractMonthlyItems_(excelData.rows, previousYearMonthStr);
 
-    const summary = this.buildMonthlySummary_(targetExtracted.items, previousExtracted.items);
+    const summary = this.buildMonthlySummary_(
+      targetExtracted.items,
+      previousExtracted.items,
+      dictResult.map
+    );
+
+    if (dictResult.exists && summary.unregisteredStores.length > 0) {
+      console.log(`[Report] 名寄せ辞書未登録の店舗: ${summary.unregisteredStores.join(', ')}`);
+    }
 
     const folderUrl = DriveService.getFolderUrl(folderId);
     const subject = `[gdrive-filer] 月次レシートレポート: ${targetYearMonthStr} (${summary.totalCount}件 / ¥${this.formatYen_(summary.totalAmount)})`;
@@ -199,6 +209,7 @@ const ReportService = {
    * 対象月・前月の明細から月次サマリーを構築する。
    * @param {Array<Object>} targetItems
    * @param {Array<Object>} previousItems
+   * @param {Map<string, string>=} companyDictionaryMap
    * @return {{
    *   totalCount: number,
    *   totalAmount: number,
@@ -207,11 +218,12 @@ const ReportService = {
    *   momDiff: Object,
    *   categories: Array<{label: string, count: number, amount: number, sharePercent: number, momDiff: Object}>,
    *   paymentMethods: Array<{label: string, count: number, amount: number}>,
-   *   topStores: Array<{label: string, count: number, amount: number}>
+   *   topStores: Array<{label: string, count: number, amount: number}>,
+   *   unregisteredStores: Array<string>
    * }}
    * @private
    */
-  buildMonthlySummary_(targetItems, previousItems) {
+  buildMonthlySummary_(targetItems, previousItems, companyDictionaryMap) {
     const targetSummaries = NotificationService.buildSummaries(targetItems);
     const previousSummaries = NotificationService.buildSummaries(previousItems || []);
 
@@ -243,14 +255,23 @@ const ReportService = {
 
     // 店舗・会社名別集計（上位10件）
     const storeMap = new Map();
+    const unregisteredSet = new Set();
     targetItems.forEach((item) => {
-      const label = Formatter.sanitizeCompanyName(item.companyName);
+      const normalized = CompanyNormalizer.normalizeWithMeta(
+        item.companyName,
+        companyDictionaryMap
+      );
+      const label = normalized.name;
       if (!storeMap.has(label)) {
         storeMap.set(label, { label, count: 0, amount: 0 });
       }
       const entry = storeMap.get(label);
       entry.count += 1;
       entry.amount += Number(item.amount || 0);
+
+      if (!normalized.registered && normalized.ruleNormalized !== '不明') {
+        unregisteredSet.add(normalized.ruleNormalized);
+      }
     });
 
     const topStores = Array.from(storeMap.values())
@@ -270,6 +291,7 @@ const ReportService = {
       categories,
       paymentMethods,
       topStores,
+      unregisteredStores: Array.from(unregisteredSet),
     };
   },
 

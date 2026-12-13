@@ -85,12 +85,18 @@ function checkConfig() {
   const receiptFolderId = ConfigService.getReceiptFolderId();
   const documentFolderId = ConfigService.getDocumentFolderId();
   const excelFileName = ConfigService.getExcelFileName();
+  const companyDictFileName = ConfigService.getCompanyDictFileName();
 
   const receiptFolderName = DriveService.verifyFolderAccess(receiptFolderId);
   const documentFolderName = DriveService.verifyFolderAccess(documentFolderId);
   const existingExcel = DriveService.findFileByNameInFolder(
     receiptFolderId,
     excelFileName,
+    CONFIG.EXCEL_MIME_TYPE
+  );
+  const existingCompanyDict = DriveService.findFileByNameInFolder(
+    receiptFolderId,
+    companyDictFileName,
     CONFIG.EXCEL_MIME_TYPE
   );
 
@@ -101,6 +107,9 @@ function checkConfig() {
   console.log(`- DOCUMENT_FOLDER_ID: "${documentFolderName}" (${documentFolderId})`);
   console.log(
     `- EXCEL_FILE_NAME: "${excelFileName}" (${existingExcel ? '既存ファイルあり' : '未作成・初回実行時に新規作成'})`
+  );
+  console.log(
+    `- COMPANY_DICT_FILE_NAME: "${companyDictFileName}" (${existingCompanyDict ? '既存ファイルあり' : '未作成・ルール正規化のみで動作'})`
   );
 
   const backupFolderId = ConfigService.getBackupFolderId();
