@@ -68,7 +68,8 @@ const GeminiService = {
       },
       mainItems: {
         type: 'STRING',
-        description: '主な購入品目の簡潔な要約（例: 食料品・日用品、事務用品・文具など）。',
+        description:
+          '主な購入品目の簡潔な要約（例: 食料品・日用品、事務用品・文具など）。ポイントの利用・付与・残高は含めない。',
       },
     },
     required: [
@@ -124,6 +125,7 @@ const GeminiService = {
     '   - PayPay, d払い, 楽天ペイ, au PAY 等のコード決済、Suica/PASMO 等の交通系IC、QUICPay, iD, 現金 などを判別してください。',
     '   - 記載がなく判断できない場合は "不明" としてください。',
     '8. mainItems: 購入品目を日本語で簡潔に要約してください（例: "食料品・飲料", "コピー用紙・ペン"）。不明時は "不明"。',
+    '   - ポイントの利用・付与・残高は品目ではないため含めないでください。',
   ].join('\n'),
 
   /**
@@ -155,6 +157,7 @@ const GeminiService = {
    *   companyName: string,
    *   amount: number,
    *   pointsUsed: number,
+   *   pointsDeducted: boolean,
    *   paymentWarning: string,
    *   paymentMethod: string,
    *   mainItems: string

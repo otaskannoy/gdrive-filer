@@ -166,8 +166,8 @@ describe('レシートのポイント利用 (Issue #30)', () => {
     });
   });
 
-  it('利用額が負数で返されても差し引く', () => {
-    [-3000, '-3,000'].forEach((pointsUsed) => {
+  it('利用額が負数や単位付き文字列で返されても差し引く', () => {
+    [-3000, '-3,000', '3,000ポイント', '3000pt', '3,000 P', '３０００円'].forEach((pointsUsed) => {
       assertRecorded(
         runReceiptBatchWith(receipt({ pointsUsed })),
         7000,
@@ -210,14 +210,15 @@ describe('レシートのポイント利用 (Issue #30)', () => {
     assertRecorded(result, 7000, '家電（ポイント3000円利用）');
   });
 
-  it('関係を判断できない場合は差し引かず税込合計を登録し、警告する', () => {
+  it('関係を判断できない場合は差し引かず税込合計を登録し、未差引と明記して警告する', () => {
     [
       { pointsUsed: 3000, paidAmount: 10000 },
       { pointsUsed: 3000, paidAmount: 12000 },
       { pointsUsed: 15000, paidAmount: null },
     ].forEach((overrides) => {
       const result = runReceiptBatchWith(receipt(overrides));
-      assertRecorded(result, 10000, '家電');
+      const points = overrides.pointsUsed;
+      assertRecorded(result, 10000, `家電（ポイント${points}円利用・未差引）`);
       assert.equal(result.warnings.length, 1);
       assert.match(result.warnings[0], /差し引かず税込合計を採用/);
     });
@@ -228,6 +229,7 @@ describe('レシートのポイント利用 (Issue #30)', () => {
     const prompt = request.contents[0].parts[0].text;
     const schema = request.generationConfig.responseSchema;
     assert.match(prompt, /付与・獲得したポイント、保有ポイント残高.*含めない/);
+    assert.match(prompt, /ポイントの利用・付与・残高は品目ではないため含めない/);
     assert.equal(schema.properties.paidAmount.nullable, true);
     ['totalAmount', 'pointsUsed', 'paidAmount'].forEach((key) => {
       assert.ok(schema.required.includes(key));

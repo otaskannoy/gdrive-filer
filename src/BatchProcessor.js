@@ -122,7 +122,11 @@ const BatchProcessor = {
       const dateSlash = Formatter.formatDateSlash(renamed.dateYyyyMmDd);
       const category = Formatter.normalizeCategory(analysis.category);
       const paymentMethod = Formatter.sanitizeCellText(analysis.paymentMethod, '不明');
-      const mainItems = Formatter.formatMainItems(analysis.mainItems, analysis.pointsUsed);
+      const mainItems = Formatter.formatMainItems(
+        analysis.mainItems,
+        analysis.pointsUsed,
+        analysis.pointsDeducted
+      );
       const recordedAt = Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'yyyy/MM/dd HH:mm:ss');
 
       succeededItems.push({

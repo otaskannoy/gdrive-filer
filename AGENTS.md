@@ -99,7 +99,7 @@
 ### 4.3 Gemini API (VLM) 解析
 - スキャン時の仮ファイル名や Drive 標準 OCR には頼らず、PDF / JPEG バイナリを `inlineData` として Gemini API へ直接送信する。
 - `responseMimeType: 'application/json'` + `responseSchema` による構造化出力を使用し、APIキーは URL クエリではなく `x-goog-api-key` ヘッダで渡す。
-- **ポイント利用レシートの金額（Issue #30）**: Gemini には `totalAmount`（差し引き前の税込合計）・`pointsUsed`（利用額のみ。付与・残高・値引きは除外）・`paidAmount`（明記された支払額、なければ `null`）を読み取らせ、引き算はさせない。`Formatter.resolveReceiptPayment` が実際の支払額 `amount` を決定し（明記された支払額を優先、なければ合計−利用額、全額ポイントは `0`）、ファイル名・Excel・重複判定・通知・月次集計で共通利用する。関係を判断できない場合は差し引かず税込合計を採用し、`console.warn` で警告する。利用額は「主な品目」末尾へ `（ポイント3000円利用）` と付記する。過去の記帳分は遡及修正しない。
+- **ポイント利用レシートの金額（Issue #30）**: Gemini には `totalAmount`（差し引き前の税込合計）・`pointsUsed`（利用額のみ。付与・残高・値引きは除外）・`paidAmount`（明記された支払額、なければ `null`）を読み取らせ、引き算はさせない。`Formatter.resolveReceiptPayment` が実際の支払額 `amount` を決定し（明記された支払額を優先、なければ合計−利用額、全額ポイントは `0`）、ファイル名・Excel・重複判定・通知・月次集計で共通利用する。関係を判断できない場合は差し引かず税込合計を採用し、`console.warn` で警告する。利用額は「主な品目」末尾へ `（ポイント3000円利用）` と付記し、差し引いていない場合は `（ポイント3000円利用・未差引）` とする。過去の記帳分は遡及修正しない。
 
 ### 4.4 Excel (`.xlsx`) 更新仕様・処理順序
 - 家族が Excel で直接開く運用を妨げないよう、Google スプレッドシートへ置き換えずフォルダ内の `.xlsx` のファイル ID を維持して上書き更新する。
