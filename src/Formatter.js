@@ -161,6 +161,59 @@ const Formatter = {
   },
 
   /**
+   * レシートの税込合計・ポイント利用額・明記された支払額から、実際の支払額を決定する。
+   * 金額の関係が読み取れない場合は推測で差し引かず税込合計を採用し、pointsUsed を 0 とする。
+   * @param {{totalAmount: number, pointsUsed: number, paidAmount: ?number}} raw
+   * @return {{amount: number, pointsUsed: number, paymentWarning: string}}
+   */
+  resolveReceiptPayment(raw) {
+    const total = this.normalizeAmount(raw.totalAmount);
+    // 「-3,000」のような印字どおりの負数で返された場合も利用額として扱う
+    const points = this.normalizeAmount(String(raw.pointsUsed || 0).replace(/^\s*[-−▲△]/, ''));
+
+    if (points === 0) {
+      return { amount: total, pointsUsed: 0, paymentWarning: '' };
+    }
+
+    const hasPaid = /^\d+$/.test(String(raw.paidAmount));
+    const paid = hasPaid ? Number(raw.paidAmount) : 0;
+    const detail = `税込合計: ${total}円, ポイント利用: ${points}円, 支払額: ${hasPaid ? `${paid}円` : '記載なし'}`;
+
+    // 税込合計が読み取れない、または支払額が合計より小さい場合は、明記された支払額を優先する
+    if (hasPaid && (total === 0 || paid < total)) {
+      const isConsistent = total === paid + points;
+      return {
+        amount: paid,
+        pointsUsed: points,
+        paymentWarning: isConsistent
+          ? ''
+          : `金額の内訳が一致しないため、明記された支払額を採用しました（${detail}）`,
+      };
+    }
+
+    if (!hasPaid && points <= total) {
+      return { amount: total - points, pointsUsed: points, paymentWarning: '' };
+    }
+
+    return {
+      amount: total,
+      pointsUsed: 0,
+      paymentWarning: `ポイント利用額と合計の関係を判断できないため、差し引かず税込合計を採用しました（${detail}）`,
+    };
+  },
+
+  /**
+   * 主な品目のセル文字列を整形し、ポイント利用がある場合は利用額を末尾に付記する。
+   * @param {string} rawItems
+   * @param {number=} pointsUsed
+   * @return {string}
+   */
+  formatMainItems(rawItems, pointsUsed) {
+    const items = this.sanitizeCellText(rawItems, '不明');
+    return pointsUsed > 0 ? `${items}（ポイント${pointsUsed}円利用）` : items;
+  },
+
+  /**
    * 区分を '家計' または '事業用' に正規化する。
    * @param {string} rawCategory
    * @return {string}

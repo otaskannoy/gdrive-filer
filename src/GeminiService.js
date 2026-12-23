@@ -46,9 +46,20 @@ const GeminiService = {
         type: 'STRING',
         description: '店舗名・会社名。不明時は 不明 を返す。',
       },
-      amount: {
+      totalAmount: {
         type: 'INTEGER',
-        description: '税込合計金額の整数（円）。不明時は 0 を返す。',
+        description: 'ポイント利用分を差し引く前の税込合計金額の整数（円）。不明時は 0 を返す。',
+      },
+      pointsUsed: {
+        type: 'INTEGER',
+        description:
+          '今回の支払いに利用したポイント額（円相当）の正の整数。付与・獲得ポイントや保有残高は含めない。利用がなければ 0 を返す。',
+      },
+      paidAmount: {
+        type: 'INTEGER',
+        nullable: true,
+        description:
+          'ポイント差し引き後の支払額としてレシートに明記された金額の整数（円）。0円と明記されていれば 0、明記がなければ計算せず null を返す。',
       },
       paymentMethod: {
         type: 'STRING',
@@ -60,7 +71,16 @@ const GeminiService = {
         description: '主な購入品目の簡潔な要約（例: 食料品・日用品、事務用品・文具など）。',
       },
     },
-    required: ['date', 'category', 'companyName', 'amount', 'paymentMethod', 'mainItems'],
+    required: [
+      'date',
+      'category',
+      'companyName',
+      'totalAmount',
+      'pointsUsed',
+      'paidAmount',
+      'paymentMethod',
+      'mainItems',
+    ],
   },
 
   DOCUMENT_PROMPT: [
@@ -93,12 +113,17 @@ const GeminiService = {
     '   - 家計: スーパー・コンビニの食料品、日用品、家族の医療費、個人的な外食・娯楽・衣類など。',
     '   - 事業用: 事務用品、PC周辺機器、ソフトウェア・通信費、業務書籍、仕事上の交通費・打合せ飲食・宅配便など。',
     '3. companyName: 店舗名・会社名を簡潔に出力してください（支店名や不要な装飾は適宜省略可）。不明時は "不明"。',
-    '4. amount: 最終的な税込合計金額を整数（円）で出力してください。小計・お預り・お釣りと混同しないでください。不明時は 0。',
-    '5. paymentMethod: レシート記載の決済手段を具体的に出力してください。',
+    '4. totalAmount: ポイント利用分を差し引く前の税込合計金額を整数（円）で出力してください。小計・お預り・お釣りと混同しないでください。不明時は 0。',
+    '5. pointsUsed: 今回の支払いに利用（充当）したポイント額を正の整数（円）で出力してください（例: "ポイント利用 -3,000" は 3000）。',
+    '   - 今回付与・獲得したポイント、保有ポイント残高、クーポンや値引きの金額は含めないでください。利用がない場合は 0。',
+    '6. paidAmount: ポイント利用がある場合に、差し引き後の支払額（「お支払い金額」「ご請求額」、クレジット・現金等での決済額など）としてレシートに印字された金額を整数（円）で出力してください。',
+    '   - お預り金額やポイント差し引き前の合計を入れないでください。0円と印字されている場合は 0。',
+    '   - 印字がない場合は自分で計算せず null。ポイント利用がない場合も null。',
+    '7. paymentMethod: レシート記載の決済手段を具体的に出力してください。',
     '   - クレジットカードの場合は可能な限りブランド名（Visa, Mastercard, JCB, AMEX 等）を含めてください。',
     '   - PayPay, d払い, 楽天ペイ, au PAY 等のコード決済、Suica/PASMO 等の交通系IC、QUICPay, iD, 現金 などを判別してください。',
     '   - 記載がなく判断できない場合は "不明" としてください。',
-    '6. mainItems: 購入品目を日本語で簡潔に要約してください（例: "食料品・飲料", "コピー用紙・ペン"）。不明時は "不明"。',
+    '8. mainItems: 購入品目を日本語で簡潔に要約してください（例: "食料品・飲料", "コピー用紙・ペン"）。不明時は "不明"。',
   ].join('\n'),
 
   /**
@@ -120,6 +145,7 @@ const GeminiService = {
 
   /**
    * レシート（PDF/JPEG）を解析する。
+   * amount はポイント差し引き後の実際の支払額（Formatter.resolveReceiptPayment で決定）。
    * @param {GoogleAppsScript.Base.Blob} blob
    * @param {string} apiKey
    * @param {string} model
@@ -128,18 +154,21 @@ const GeminiService = {
    *   category: string,
    *   companyName: string,
    *   amount: number,
+   *   pointsUsed: number,
+   *   paymentWarning: string,
    *   paymentMethod: string,
    *   mainItems: string
    * }}
    */
   analyzeReceipt(blob, apiKey, model) {
-    return this.callGenerateContent_(
+    const raw = this.callGenerateContent_(
       blob,
       this.RECEIPT_PROMPT,
       this.RECEIPT_RESPONSE_SCHEMA,
       apiKey,
       model
     );
+    return Object.assign({}, raw, Formatter.resolveReceiptPayment(raw));
   },
 
   /**

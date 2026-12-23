@@ -107,6 +107,9 @@ const BatchProcessor = {
       const oldName = file.getName();
       const mimeType = file.getMimeType();
       const analysis = GeminiService.analyzeReceipt(file.getBlob(), apiKey, model);
+      if (analysis.paymentWarning) {
+        console.warn(`[ReceiptBatch] 要確認 "${oldName}" - ${analysis.paymentWarning}`);
+      }
 
       const renamed = this.buildRenamedMetadata_(
         analysis,
@@ -119,7 +122,7 @@ const BatchProcessor = {
       const dateSlash = Formatter.formatDateSlash(renamed.dateYyyyMmDd);
       const category = Formatter.normalizeCategory(analysis.category);
       const paymentMethod = Formatter.sanitizeCellText(analysis.paymentMethod, '不明');
-      const mainItems = Formatter.sanitizeCellText(analysis.mainItems, '不明');
+      const mainItems = Formatter.formatMainItems(analysis.mainItems, analysis.pointsUsed);
       const recordedAt = Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'yyyy/MM/dd HH:mm:ss');
 
       succeededItems.push({
