@@ -176,6 +176,27 @@ describe('レシートのポイント利用 (Issue #30)', () => {
     });
   });
 
+  it('支払額がカンマ・記号付き文字列で返されても明記された支払額として扱う', () => {
+    // 内訳が一致しない値を使い、合計からの引き算ではなく支払額の採用を確認する
+    ['6,500', '¥6,500', '6,500円', '６５００'].forEach((paidAmount) => {
+      const result = runReceiptBatchWith(receipt({ pointsUsed: 3000, paidAmount }));
+      assertRecorded(result, 6500, '家電（ポイント3000円利用）');
+    });
+    assertRecorded(
+      runReceiptBatchWith(receipt({ pointsUsed: 9000, paidAmount: '0円' })),
+      0,
+      '家電（ポイント9000円利用）'
+    );
+  });
+
+  it('読み取れない支払額は0円ではなく記載なしとして扱う', () => {
+    ['', '不明', 'null', '円', -1].forEach((paidAmount) => {
+      const result = runReceiptBatchWith(receipt({ pointsUsed: 3000, paidAmount }));
+      assertRecorded(result, 7000, '家電（ポイント3000円利用）');
+      assert.deepEqual(result.warnings, []);
+    });
+  });
+
   it('内訳が一致しない場合も明記された支払額を優先し、警告する', () => {
     const result = runReceiptBatchWith(receipt({ pointsUsed: 3000, paidAmount: 6500 }));
     assertRecorded(result, 6500, '家電（ポイント3000円利用）');

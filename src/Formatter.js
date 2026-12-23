@@ -175,8 +175,13 @@ const Formatter = {
       return { amount: total, pointsUsed: 0, paymentWarning: '' };
     }
 
-    const hasPaid = /^\d+$/.test(String(raw.paidAmount));
-    const paid = hasPaid ? Number(raw.paidAmount) : 0;
+    // normalizeAmount は読み取れない値も 0 にするため、「0円と明記」と「記載なし」を先に区別する
+    const paidText = this.toHalfWidthDigits(String(raw.paidAmount ?? '')).replace(
+      /[,¥￥円\s]/g,
+      ''
+    );
+    const hasPaid = /^\d+(?:\.\d+)?$/.test(paidText);
+    const paid = hasPaid ? this.normalizeAmount(paidText) : 0;
     const detail = `税込合計: ${total}円, ポイント利用: ${points}円, 支払額: ${hasPaid ? `${paid}円` : '記載なし'}`;
 
     // 税込合計が読み取れない、または支払額が合計より小さい場合は、明記された支払額を優先する

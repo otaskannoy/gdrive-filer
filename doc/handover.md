@@ -2,24 +2,24 @@
 
 > 本ファイルは [AGENTS.md](../AGENTS.md) および `doc/devlog-XXXX.md` を一次資料（正本）とする最新引き継ぎサマリです（ステータス管理を包含）。矛盾がある場合は正本を優先してください。
 
-- **最終更新**: 2026-12-23 21:02 JST
+- **最終更新**: 2026-12-23 21:08 JST
 - **更新AI**: Claude Code (Claude Opus 5.6)
-- **同期元ログ**: `doc/devlog-0001.md` / `[Session: 2026-12-23 21:02 JST (Claude Code)] Issue #30 実装（ポイント利用時の差し引き後支払額の登録）`
-- **基準コミット**: `66131ee`（`main` / `origin/main` 一致）。現在作業ブランチは `feat/issue-30-points-used`（ローカル検証済み、未コミット）
+- **同期元ログ**: `doc/devlog-0001.md` / `[Session: 2026-12-23 21:08 JST (Claude Code)] PR #31 Gemini レビュー指摘の修正（支払額の文字列表記対応）`
+- **基準コミット**: `66131ee`（`main` / `origin/main` 一致）。現在作業ブランチは `feat/issue-30-points-used`（PR #31 作成済み・Gemini レビュー指摘修正済み、マージ待ち）
 
 ---
 
 ## 1. 現在の状態
 
 - **プロダクト状況**: Issue `#28` までの実装は `main` へマージ済み。**Issue `#30`（ポイント利用時の差し引き後支払額の登録）** を `feat/issue-30-points-used` で実装済み（ref: `FACT-20261223-01〜02`）。
-- **テスト基盤**: `npm test` **124 件（31 スイート）** 全件 PASS、`npm run lint` エラーなし、`npm run format:check` 合格（ref: `FACT-20261223-03`）。
+- **テスト基盤**: `npm test` **126 件（31 スイート）** 全件 PASS、`npm run lint` エラーなし、`npm run format:check` 合格（ref: `FACT-20261223-05`）。
 - **バックログ（Open Issues）**: `#30` のみ。`#5`・`#21`・`#25`・`#28` はクローズ済み（ref: `FACT-20261223-01`）。
 
 ---
 
 ## 2. 直近の完了事項
 
-- Issue `#30` の方針確定・実装・テスト 9 件追加・`README.md` / `AGENTS.md` 4.3 節更新（ref: `FACT-20261223-02〜03`）。
+- Issue `#30` の方針確定・実装・テスト 11 件追加・`README.md` / `AGENTS.md` 4.3 節更新（ref: `FACT-20261223-02〜05`）。
 
 ---
 
@@ -33,7 +33,7 @@
 
 ## 4. 次に担当するLLMが最初に着手すべきこと
 
-1. ユーザー承認を得て `feat/issue-30-points-used` をコミット・プッシュし、PR を作成する。
+1. PR #31 のマージ状況を確認する（マージは人間が実施）。
 2. マージ・`clasp push`（人間）後、一部利用・全額利用・付与と残高のみの各レシートで `runReceiptBatch` を実行し、ファイル名・Excel 金額・「主な品目」が現物と一致することを確認して Issue `#30` をクローズする。
 
 ---
