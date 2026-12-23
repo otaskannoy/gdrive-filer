@@ -1370,3 +1370,61 @@
   - `src/Main.js` の `checkConfig()` に `COMPANY_DICT_FILE_NAME` の設定名と辞書ファイル有無表示を追加。
   - `tests/company-normalizer.test.js` に半角カナ・全角数字・通常語保護・大文字小文字無視の辞書照合・不正行スキップ・重複排除ログ・`ExcelService.readSheetRows`（不在時/対象シート/`fallbackToFirstSheet`/例外時 `finally` 削除）4 件を補強（合計 **115 tests / 30 suites / 115 pass / 0 fail**）。
 - **[DECISION]** `FACT-20261213-11`〜`13` に基づき、ドキュメント（`README.md`, `AGENTS.md`, `doc/devlog-0001.md`, `doc/handover.md`）と全検証結果を揃えた上でユーザーへレビュー完了報告を行い、コミット・PR 作成へ進むか確認する。なおマージ・`clasp push` 後、GAS 実機での `runMonthlyReportTask`（辞書あり・なし）および `checkConfig()` 確認をもって Issue #28 の完了条件を満たす。
+
+---
+
+## [Session: 2026-12-23 21:02 JST (Claude Code)] Issue #30 実装（ポイント利用時の差し引き後支払額の登録）
+
+- **担当AI**: Claude Code (Claude Opus 5.6)
+- **議論テーマ**: Issue #30（ポイント利用レシートで差し引き後の支払額をファイル名・Excel に登録）の方針確定・実装・テスト追加、および `doc/handover.md` の課題状態の実態同期
+- **前提確認**:
+  - `AGENTS.md` 全文、`doc/handover.md`（同期元: `2026-12-13 17:18 JST` セッション）、`doc/devlog-0001.md` の直近 3 セッションを確認した。それ以前のセッションは `AGENTS.md` と `doc/handover.md` に集約済みのため再読していない。
+  - Issue #30 本文、Issue #5 / #21 / #25 / #28 の状態と最終コメント、`src/GeminiService.js`, `src/BatchProcessor.js`, `src/Formatter.js` を確認した。
+  - 実際のポイント利用レシートを用いた Gemini の読み取り精度と、GAS 実機での記帳・リネームはローカル環境から検証していない。
+- **関連コミット**: 未コミット（`feat/issue-30-points-used`、基準コミット `main` `66131ee`）
+- **変更ファイル**: `src/GeminiService.js`, `src/Formatter.js`, `src/BatchProcessor.js`, `tests/receipt-points.test.js`, `README.md`, `AGENTS.md`, `doc/devlog-0001.md`, `doc/handover.md`
+
+### 事実・決定記録
+
+- **[FACT-20261223-01]** PR #29（Issue #28）は `main`（`6a70717`）へマージ済みで、Issue #5・#21・#25・#28 はいずれも CLOSED、Open Issue は #30 のみである。`doc/handover.md` の旧記載（#28 未コミット、4 件 Open）は実態と異なっていた。#5 はコード対策を行わず手動ファイル移動の運用で回避する方針でクローズされている。#21・#25・#28 の最終コメントには実機確認結果の記載がない（根拠: `git log`, `gh issue list`, `gh issue view`）。
+- **[DECISION]** ユーザー承認（推奨案の提示に対する「すすめて」）に基づき、(1) 引き算は Gemini に任せず 3 つの値を読み取らせて GAS 側で計算する、(2) 金額の関係を判断できない場合は差し引かず税込合計を登録してログに警告を出す、(3) 過去の記帳分は遡及修正の対象外とする。
+- **[FACT-20261223-02]** レシート用スキーマ・プロンプトの `amount` を `totalAmount` / `pointsUsed` / `paidAmount`（nullable）へ置き換え、`GeminiService.analyzeReceipt` が `Formatter.resolveReceiptPayment` で決定した `amount`（差し引き後）を返すようにした。明記された支払額が税込合計より小さい場合はそれを優先し、内訳不一致なら警告を併記する。利用額は `Formatter.formatMainItems` で「主な品目」末尾へ付記する。書類バッチ、重複判定・通知・月次集計のコードは変更していない（根拠: `git diff`）。
+- **[FACT-20261223-03]** Gemini 応答のみを差し替えて解析から記帳・リネームまでを通す `tests/receipt-points.test.js`（9 件）を追加し、`npm test`（124 tests / 31 suites / 124 pass / 0 fail）、`npm run lint`（エラーなし）、`npm run format:check`（合格）を確認した。付与ポイント・残高の除外はプロンプトの指示内容のみを検証しており、読み取り結果は保証しない（根拠: 各コマンド実行結果）。
+- **[OPEN]** `Q-20261223-01`: 実際のポイント利用レシート（一部利用・全額利用・付与と残高のみ）で Gemini が 3 つの値を正しく読み分けるか。ステータス: Open。次アクション: `clasp push` 後に GAS 実機で `runReceiptBatch` を実行し、ファイル名・Excel 金額・「主な品目」をレシート現物と突合する。
+
+---
+
+## [Session: 2026-12-23 21:08 JST (Claude Code)] PR #31 Gemini レビュー指摘の修正（支払額の文字列表記対応）
+
+- **担当AI**: Claude Code (Claude Opus 5.6)
+- **議論テーマ**: PR #31 に付いた Gemini Code Assist のレビュー指摘（`paidAmount` の文字列表記）の検証と修正
+- **前提確認**:
+  - 直前セッション（Issue #30 実装）、PR #31 のレビュー本文と行コメント（1 件）、`src/Formatter.js` を確認した。`AGENTS.md` は同一作業内で確認済みのため再読していない。
+  - Gemini が実際に文字列で支払額を返す事例は、実機では確認していない。
+- **関連コミット**: `55ceed2`（Issue #30 実装）に続く修正コミットとして `feat/issue-30-points-used` へ追加（本記録と同一コミット）
+- **変更ファイル**: `src/Formatter.js`, `tests/receipt-points.test.js`, `doc/devlog-0001.md`, `doc/handover.md`
+
+### 事実・決定記録
+
+- **[FACT-20261223-04]** `resolveReceiptPayment` は `paidAmount` が `"7,000円"` 等の文字列の場合に「記載なし」と判定していた。一方、レビューの提案コードは `null` 等以外をすべて `normalizeAmount` に通すため、`"不明"` のような読み取れない値が 0 円の支払額になる（根拠: PR #31 行コメント、`Formatter.normalizeAmount` の実装）。
+- **[DECISION]** 指摘を採用し、カンマ・通貨記号・空白・全角数字を正規化したうえで数値と判定できる場合のみ明記された支払額とし、それ以外は「記載なし」とする（根拠: `FACT-20261223-04`）。
+- **[FACT-20261223-05]** 文字列表記と読み取れない値のテスト 2 件を追加し、`npm test`（126 tests / 126 pass / 0 fail）、`npm run lint`、`npm run format:check` の合格を確認した（根拠: 各コマンド実行結果）。
+
+---
+
+## [Session: 2026-12-23 21:14 JST (Claude Code)] PR #31 再レビュー（Gemini / Muse）指摘への対応
+
+- **担当AI**: Claude Code (Claude Opus 5.6)
+- **議論テーマ**: `ae579fc` に対する Gemini Code Assist の再レビューと Muse レビューの採否判断、および採用した 3 件の修正
+- **前提確認**:
+  - 直前 2 セッション、PR #31 の全レビュー・行コメント・通常コメント、`src/Formatter.js`, `src/GeminiService.js`, `src/BatchProcessor.js` を確認した。`AGENTS.md` は同一作業内で確認済みのため再読していない。
+  - プロンプト変更による実際の Gemini 出力の変化は、GAS 実機で確認していない。
+- **関連コミット**: `ae579fc` に続く修正コミットとして `feat/issue-30-points-used` へ追加（本記録と同一コミット）
+- **変更ファイル**: `src/Formatter.js`, `src/GeminiService.js`, `src/BatchProcessor.js`, `tests/receipt-points.test.js`, `README.md`, `AGENTS.md`, `doc/devlog-0001.md`, `doc/handover.md`
+
+### 事実・決定記録
+
+- **[FACT-20261223-06]** Muse レビューの結論は「Major なし、マージ可」で、Medium 2 件・Low 3 件の指摘があった。Gemini の再レビューは `resolveReceiptPayment` への `null` ガード（0 円を返す）追加の 1 件だった（根拠: PR #31 コメント）。
+- **[DECISION]** ユーザー承認に基づき次の 3 件を採用する（根拠: `FACT-20261223-06`）: (1) 差し引きを判断できない場合も利用額を「主な品目」に残し、`（ポイント3000円利用・未差引）` として差し引き済みと区別する、(2) 二重付記を防ぐため `mainItems` にポイント情報を含めないようプロンプトとスキーマで指示する、(3) `pointsUsed` の `ポイント` / `pt` / `P` 接尾辞を許容する。
+- **[DECISION]** 次は採用しない（根拠: `FACT-20261223-06`、`src/BatchProcessor.js` の処理順）: Gemini 案の `null` ガードは、解析失敗を「不明・0 円」として記帳・リネームし再処理対象から外すため。税込合計不明時の警告は、読み取り不良の確認に有用なため。小数による警告は、円金額では実質発生しないため。
+- **[FACT-20261223-07]** 既存テスト 3 件を新仕様に合わせて拡張し、`npm test`（126 tests / 126 pass / 0 fail）、`npm run lint`、`npm run format:check` の合格を確認した（根拠: 各コマンド実行結果）。

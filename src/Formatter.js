@@ -161,6 +161,80 @@ const Formatter = {
   },
 
   /**
+   * レシートの税込合計・ポイント利用額・明記された支払額から、実際の支払額を決定する。
+   * 金額の関係が読み取れない場合は推測で差し引かず税込合計を採用し、pointsDeducted を false とする。
+   * @param {{totalAmount: number, pointsUsed: number, paidAmount: ?number}} raw
+   * @return {{amount: number, pointsUsed: number, pointsDeducted: boolean, paymentWarning: string}}
+   */
+  resolveReceiptPayment(raw) {
+    const total = this.normalizeAmount(raw.totalAmount);
+    // 「-3,000」「3,000ポイント」のような印字どおりの表記で返された場合も利用額として扱う
+    const points = this.normalizeAmount(
+      String(raw.pointsUsed || 0)
+        .replace(/^\s*[-−▲△]/, '')
+        .replace(/(?:ポイント|pt|p)\s*$/i, '')
+    );
+
+    if (points === 0) {
+      return { amount: total, pointsUsed: 0, pointsDeducted: false, paymentWarning: '' };
+    }
+
+    // normalizeAmount は読み取れない値も 0 にするため、「0円と明記」と「記載なし」を先に区別する
+    const paidText = this.toHalfWidthDigits(String(raw.paidAmount ?? '')).replace(
+      /[,¥￥円\s]/g,
+      ''
+    );
+    const hasPaid = /^\d+(?:\.\d+)?$/.test(paidText);
+    const paid = hasPaid ? this.normalizeAmount(paidText) : 0;
+    const detail = `税込合計: ${total}円, ポイント利用: ${points}円, 支払額: ${hasPaid ? `${paid}円` : '記載なし'}`;
+
+    // 税込合計が読み取れない、または支払額が合計より小さい場合は、明記された支払額を優先する
+    if (hasPaid && (total === 0 || paid < total)) {
+      const isConsistent = total === paid + points;
+      return {
+        amount: paid,
+        pointsUsed: points,
+        pointsDeducted: true,
+        paymentWarning: isConsistent
+          ? ''
+          : `金額の内訳が一致しないため、明記された支払額を採用しました（${detail}）`,
+      };
+    }
+
+    if (!hasPaid && points <= total) {
+      return {
+        amount: total - points,
+        pointsUsed: points,
+        pointsDeducted: true,
+        paymentWarning: '',
+      };
+    }
+
+    return {
+      amount: total,
+      pointsUsed: points,
+      pointsDeducted: false,
+      paymentWarning: `ポイント利用額と合計の関係を判断できないため、差し引かず税込合計を採用しました（${detail}）`,
+    };
+  },
+
+  /**
+   * 主な品目のセル文字列を整形し、ポイント利用がある場合は利用額を末尾に付記する。
+   * 金額から差し引いていない場合は、差し引き済みと誤解されないよう「未差引」と明示する。
+   * @param {string} rawItems
+   * @param {number=} pointsUsed
+   * @param {boolean=} pointsDeducted
+   * @return {string}
+   */
+  formatMainItems(rawItems, pointsUsed, pointsDeducted) {
+    const items = this.sanitizeCellText(rawItems, '不明');
+    if (!(pointsUsed > 0)) {
+      return items;
+    }
+    return `${items}（ポイント${pointsUsed}円利用${pointsDeducted ? '' : '・未差引'}）`;
+  },
+
+  /**
    * 区分を '家計' または '事業用' に正規化する。
    * @param {string} rawCategory
    * @return {string}
