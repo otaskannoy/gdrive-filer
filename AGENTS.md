@@ -100,6 +100,7 @@
 - スキャン時の仮ファイル名や Drive 標準 OCR には頼らず、PDF / JPEG バイナリを `inlineData` として Gemini API へ直接送信する。
 - `responseMimeType: 'application/json'` + `responseSchema` による構造化出力を使用し、APIキーは URL クエリではなく `x-goog-api-key` ヘッダで渡す。
 - **ポイント利用レシートの金額（Issue #30）**: Gemini には `totalAmount`（差し引き前の税込合計）・`pointsUsed`（利用額のみ。付与・残高・値引きは除外）・`paidAmount`（明記された支払額、なければ `null`）を読み取らせ、引き算はさせない。`Formatter.resolveReceiptPayment` が実際の支払額 `amount` を決定し（明記された支払額を優先、なければ合計−利用額、全額ポイントは `0`）、ファイル名・Excel・重複判定・通知・月次集計で共通利用する。関係を判断できない場合は差し引かず税込合計を採用し、`console.warn` で警告する。利用額は「主な品目」末尾へ `（ポイント3000円利用）` と付記し、差し引いていない場合は `（ポイント3000円利用・未差引）` とする。過去の記帳分は遡及修正しない。
+- **スキャン異常検出（Issue #32）**: Gemini には計算させず、観測事実として `itemAmounts`（明細行ごとの金額配列・値引き負数）・`hasTotalSection`（合計・お預り・お釣り等の有無）・`bottomVisible`（末尾まで写っているか）を返させ、`totalAmount` は合計欄がなければ明細から推測せず `0` を返させる。`Formatter.detectScanAnomalies(raw, payment)` が (1) `金額0円`（`total > 0 && pointsUsed > 0 && pointsDeducted === true` の全額ポイント払いは除外） (2) `合計欄なし` (3) `明細と合計の不一致`（`itemsSum * 0.9 - 100 <= total <= itemsSum * 1.2 + 100` の範囲外） (4) `下端切れ疑い` を判定する。`paymentWarning`（Issue #30 のポイント内訳不一致・未差引）はスキャン異常に含めない。
 
 ### 4.4 Excel (`.xlsx`) 更新仕様・処理順序
 - 家族が Excel で直接開く運用を妨げないよう、Google スプレッドシートへ置き換えずフォルダ内の `.xlsx` のファイル ID を維持して上書き更新する。
@@ -113,6 +114,7 @@
 - **運用上の注意**: Sheets 往復により Excel 固有の高度な書式・条件付き書式・マクロ等は失われる可能性があり、また人間の同時編集は `LockService` で防げないため、バッチ実行時間帯の Excel 編集を避ける運用とする。
 - **タイムゾーン統一（JST 固定）**: `.xlsx` ↔ 一時スプレッドシート変換による 9 時間ズレ（UTC+0 混入）を防ぐため、`ExcelService` での読取時は一時シート自身の `spreadsheet.getSpreadsheetTimeZone()` を取得しつつ表示文字列（`getDisplayValues()`）を優先して `sheetTimeZone` フォールバックで正規化し、追記時は `spreadsheet.setSpreadsheetTimeZone('Asia/Tokyo')` の設定と `日付`・`記録日時` 列へのテキスト書式 `'@'` 適用を行う。
 - **重複の疑い警告列（Issue #14）**: 9列目 `警告` 列にテキスト値 `⚠️` を付与する方式とする（書式は Sheets 変換で失われ得るため使わない）。既存シートの9列目ヘッダー不在時は `ExcelService` 側で自動補完し、日付（`Date`/文字列両対応）・サニタイズ済み店舗名・税込金額の3項目一致（3項目すべて `不明`/`0` の行は除外、同一バッチ内は先着1件通常・2件目以降 `⚠️`）で判定し、記帳・リネーム自体はスキップしない。
+- **警告列の異常理由共存と再スキャン差し替え上書き（Issue #32）**: 10列目は追加せず、9列目 `警告` 列へ `要確認:理由・理由` を書く（重複時は `⚠️ 要確認:理由・理由`）。書式知識は `Formatter.buildWarningCell` / `parseWarningCell` に集約する。再スキャンしたファイルを `再_<現在のファイル名>`（`再＿` 可、NFC 正規化・拡張子違い許容）で投入すると、`ExcelService.planRescanReplacements_` / `findRescanTargetRow_` がファイル名一意一致かつ `要確認:` 付きまたは `0` 円の行に限って全 9 列を上書きする（上書き対象行自身は重複照合から除外。正常行は上書きせず、未特定時は末尾追記＋`差替え対象なし` を付与。元ファイルは自動削除しない）。
 - **重要順序**: レシートバッチでは記帳漏れを防ぐため、**先に `.xlsx` 更新を完了させてから**ファイルをリネームする。
 
 ### 4.5 GAS制限・レート制限対策・大型書類PDF部分抽出（Issue #21）
@@ -128,10 +130,11 @@
 - `ExcelService.readReceiptRows` で一時スプレッドシート経由（`finally` で確実削除）により `.xlsx` を読み取り、8列目の「記録日時」（`Date` 型・旧 `HH:mm` 形式・新 `yyyy/MM/dd HH:mm:ss` 形式を統一正規化）が `NOTIFICATION_LAST_RECORDED_AT` より後の行を抽出する（初回未設定時は有効行すべてが対象）。
 - `NOTIFICATION_EMAIL` 未設定または未通知明細が 0 件の場合はメールを送信せず、ログ記録のみ行って終了する。
 - 1 件以上ある場合のみ `MailApp.sendEmail` で区分別（`家計`・`事業用` 固定順）・決済手段別（小計降順→件数降順→コードユニット昇順）集計サマリー、`警告` 列・合計金額・Excel URL・レシートフォルダ URL を含む HTML メール（動的文字列は `Formatter.escapeHtml` 適用）およびプレーンテキストフォールバックを送信し、**送信成功後にのみ**最大記録日時でウォーターマークを更新する（at-least-once）。
+- **スキャン異常時の通知仕様（Issue #32）**: 異常 0 件時は従来件名 `[gdrive-filer] レシート記帳通知: N件 (YYYY-MM-DD)` を維持する。1 件以上ある場合は `【異常あり】[gdrive-filer] レシート記帳通知: N件中M件要確認 (YYYY-MM-DD)` とし、本文先頭にファイル名・異常理由・Drive リンク（異常行のみ `DriveService.findFileByNameInFolder` で解決、失敗時はフォールバック文言）と `再_` 差し替え手順をまとめる。重複件数 `warningCount` は `parseWarningCell(item.warning).isDuplicate` で数える。
 - セキュリティと権限: `checkConfig()` や実行ログにはメールアドレス本体を出力せず（設定有無のみ表示）、`src/appsscript.json` に `https://www.googleapis.com/auth/script.send_mail` スコープを付与する。
 - **月次レポートタスク `runMonthlyReportTask`（`src/ReportService.js`, Issue #25）**:
   - トリガーは手動登録のみ（`setupTriggers()` / `clearTriggers()` 対象外）とし、既定の対象月は `Asia/Tokyo` 基準の前月（1 月実行時は前年 12 月へ年跨ぎ、任意の `YYYY/MM` 引数指定可）とする。
-  - 月判定は 1 列目「日付（購入日）」基準とし、重複警告（`⚠️`）行も合計に含めつつ警告件数と注記を併記する。区分別・決済手段別集計は `NotificationService.buildSummaries` を共通利用（現行 2 値区分：`事業用` 以外は `家計`）、構成比（%）は小数第 1 位四捨五入（合計 0 円時は `0.0%`、丸め誤差注記あり）、前月比（`±¥` / `±%`、前月 0 円時は `—`）、店舗別上位 10 件は `CompanyNormalizer`（NFKC → 法人格・括弧略称削除 → 記号空白削除［英字大小・`ー`保持］＋任意の名寄せ辞書 `gdrive-filer-名寄せ辞書.xlsx`［シート `店舗名` / 先頭シートフォールバック、小文字キー完全一致・1パス照合・重複先勝ち、未登録店舗は辞書存在時のみ `console.log` 出力］）で集計する。
+  - 月判定は 1 列目「日付（購入日）」基準とし、重複警告（`⚠️`）行も合計に含めつつ警告件数と注記を併記する。加えて Issue #32 対応として `anomalyCount`（`要確認:` 付き）と `zeroAmountCount`（金額 `0` かつ `主な品目` が `/（ポイント\d+円利用）$/` で終わらない行、`・未差引` は除外しない）を全体件数直後・重複注記前に赤太字で注記表示する（件名は不変）。区分別・決済手段別集計は `NotificationService.buildSummaries` を共通利用（現行 2 値区分：`事業用` 以外は `家計`）、構成比（%）は小数第 1 位四捨五入（合計 0 円時は `0.0%`、丸め誤差注記あり）、前月比（`±¥` / `±%`、前月 0 円時は `—`）、店舗別上位 10 件は `CompanyNormalizer`（NFKC → 法人格・括弧略称削除 → 記号空白削除［英字大小・`ー`保持］＋任意の名寄せ辞書 `gdrive-filer-名寄せ辞書.xlsx`［シート `店舗名` / 先頭シートフォールバック、小文字キー完全一致・1パス照合・重複先勝ち、未登録店舗は辞書存在時のみ `console.log` 出力］）で集計する。
   - 送信先は `NOTIFICATION_EMAIL` を共用し（未設定・`.xlsx` 不在・対象 0 件時はログ記録のみで安全終了、メールアドレス本体非ログ化）、`NOTIFICATION_LAST_RECORDED_AT` ウォーターマークには一切干渉しない。
 
 ### 4.7 開発・検証上の教訓（GAS / Sheets 境界チェック）
@@ -179,3 +182,16 @@
 2. **作業ツリー外への隔離**: 依頼文、送信状態記録、標準出力／標準エラーログ、結果・締め退避用の一時記録は Git 作業ツリー外（`/tmp/gdrive-filer-herdr/`）または `.gitignore` 済みの `.herdr-tmp/` に保存し、未追跡ファイルとして差分へ混入させない。
 3. **送信・待機・回答回収**: `herdr agent prompt implementer1 ... --wait --timeout <ms>` 完了後、`herdr agent get implementer1` で `pane_id` 一致と `completion_seq` 前進を確認し、`herdr agent read implementer1 --source recent-unwrapped --lines 120` で先頭 3 行と回答本文を一意に回収する。
 4. **異常時の保留**: `blocked` / `unknown` / `agent_prompt_stalled` / `timeout` / `pane_id` 変化が起きた場合は再送せず、送信試行記録とペイン画面（待機中は `--source visible`）を照合して待機または人間へ引き継ぐ。`ErrorDeviceLost` が一度発生すると `llama-server` プロセスが生存していても `Vulkan0` が毒性状態となり後続リクエストが即死（`vk::Queue::submit: ErrorDeviceLost`）するため **`llama-server` の再起動が必須** である。また OpenCode が `ETIMEDOUT` / `ECONNRESET` / `ErrorDeviceLost` リトライループに入った場合は `herdr agent send-keys implementer1 esc esc`（短時間の 2 連打。単発 `esc` では中断しない場合がある）でリトライを停止し、作業ツリー未変更を確認して人間へ報告する。
+
+---
+
+## 6. コミット粒度・PR 作成・Gemini コードレビュー運用
+
+### 6.1 コミット粒度・コミットログ規約
+- **1 コミット = 1 つの論理的な目的**: 仕様変更・機能単位・不具合修正・リファクタリング・ドキュメント／運用ルール更新など、変更の目的ごとに意味のある粒度へ分割してコミットする（無関係な変更を 1 コミットに混ぜない）。
+- **修正内容・目的・判断根拠をセットで記録**: 各コミットのメッセージ本文に、**修正内容（何を変えたか）**・**目的（何のために変えたか）**・**判断根拠（なぜその設計・修正を選んだか）** をセットで残し（関連する開発ログ `doc/devlog-XXXX.md` の記録も含め）、コミットログを見るだけで修正の意図が読み取れるようにする。
+
+### 6.2 PR 作成・Gemini コードレビュー運用
+- **初回 PR 作成時**: 自動で Gemini レビューが実行されるため、PR 作成後 **180 秒待ってから**レビュー結果を取得・確認する。
+- **PR 更新（追加 push）時**: 自動レビューは起動しないため、PR へ `/gemini review` をコメントしてレビューを起動し、同様に **180 秒待ってから**結果を取得・確認する。
+- 待機時はシェルの `sleep` ではなくタイマー機能（`schedule` 等）を用い、レビュー指摘への対応後に再 push した際も上記手順で再レビューを確認する。

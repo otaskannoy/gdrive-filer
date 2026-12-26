@@ -3,6 +3,9 @@
  */
 
 const NotificationService = {
+  RESCAN_GUIDE:
+    '再スキャンする場合は、新しいファイルの名前を「再_」＋上記のファイル名にしてレシートフォルダへ入れてください。次回の処理で該当行を上書きします。',
+
   /**
    * 未通知のレシート記帳明細を抽出し、HTMLメールで送信する。
    * 通知先未設定または通知対象が0件の場合はログ記録のみ行って終了する。
@@ -63,9 +66,15 @@ const NotificationService = {
     }
 
     const totalAmount = extracted.items.reduce((sum, item) => sum + item.amount, 0);
-    const warningCount = extracted.items.filter((item) => Boolean(item.warning)).length;
+    const warningCount = extracted.items.filter(
+      (item) => Formatter.parseWarningCell(item.warning).isDuplicate
+    ).length;
+    const anomalies = this.buildAnomalies_(extracted.items, folderId);
     const todayStr = Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'yyyy-MM-dd');
-    const subject = `[gdrive-filer] レシート記帳通知: ${extracted.items.length}件 (${todayStr})`;
+    const subject =
+      anomalies.length > 0
+        ? `【異常あり】[gdrive-filer] レシート記帳通知: ${extracted.items.length}件中${anomalies.length}件要確認 (${todayStr})`
+        : `[gdrive-filer] レシート記帳通知: ${extracted.items.length}件 (${todayStr})`;
     const folderUrl = DriveService.getFolderUrl(folderId);
 
     const summaries = this.buildSummaries(extracted.items);
@@ -77,7 +86,8 @@ const NotificationService = {
       excelFileName,
       excelData.fileUrl,
       folderUrl,
-      summaries
+      summaries,
+      anomalies
     );
     const textBody = this.buildTextBody_(
       extracted.items,
@@ -86,7 +96,8 @@ const NotificationService = {
       excelFileName,
       excelData.fileUrl,
       folderUrl,
-      summaries
+      summaries,
+      anomalies
     );
 
     try {
@@ -105,7 +116,7 @@ const NotificationService = {
 
     ConfigService.saveNotificationLastRecordedAt(extracted.maxRecordedAt);
     console.log(
-      `[Notification] 通知メールを送信しました（対象: ${extracted.items.length}件, 合計: ¥${this.formatYen_(totalAmount)}, 重複警告: ${warningCount}件, ウォーターマーク更新: ${extracted.maxRecordedAt}）。`
+      `[Notification] 通知メールを送信しました（対象: ${extracted.items.length}件, 合計: ¥${this.formatYen_(totalAmount)}, 重複警告: ${warningCount}件, スキャン異常: ${anomalies.length}件, ウォーターマーク更新: ${extracted.maxRecordedAt}）。`
     );
   },
 
@@ -191,6 +202,77 @@ const NotificationService = {
   },
 
   /**
+   * スキャン異常（要確認）の明細を抽出し、理由と Drive リンクを添える。
+   * @param {Array<Object>} items
+   * @param {string} folderId
+   * @return {Array<{item: Object, reasons: string[], fileUrl: string}>}
+   * @private
+   */
+  buildAnomalies_(items, folderId) {
+    return items.reduce((anomalies, item) => {
+      const reasons = Formatter.parseWarningCell(item.warning).anomalyReasons;
+      if (reasons.length > 0) {
+        anomalies.push({ item, reasons, fileUrl: this.resolveFileUrl_(folderId, item.fileName) });
+      }
+      return anomalies;
+    }, []);
+  },
+
+  /**
+   * ファイル名から Drive の URL を解決する。見つからない場合や例外時は空文字を返す。
+   * @param {string} folderId
+   * @param {string} fileName
+   * @return {string}
+   * @private
+   */
+  resolveFileUrl_(folderId, fileName) {
+    try {
+      if (!fileName || typeof DriveService.findFileByNameInFolder !== 'function') return '';
+      const file = DriveService.findFileByNameInFolder(folderId, fileName);
+      return file && typeof file.getUrl === 'function' ? file.getUrl() : '';
+    } catch (err) {
+      const message = err && err.message ? err.message : String(err);
+      console.warn(`[Notification] ファイルリンクの取得に失敗しました: ${message}`);
+      return '';
+    }
+  },
+
+  /**
+   * HTML本文のスキャン異常セクションを組み立てる。0件なら空文字。
+   * @param {Array<{item: Object, reasons: string[], fileUrl: string}>} anomalies
+   * @return {string}
+   * @private
+   */
+  buildAnomalySectionHtml_(anomalies) {
+    if (anomalies.length === 0) {
+      return '';
+    }
+
+    const entriesHtml = anomalies
+      .map(({ item, reasons, fileUrl }) => {
+        const linkNote = /^https?:\/\//i.test(String(fileUrl || ''))
+          ? ''
+          : '（リンク取得不可。レシートフォルダで確認してください）';
+        return (
+          '<li style="margin:0 0 8px;word-break:break-all;">' +
+          `${this.buildSafeLinkHtml_(fileUrl, item.fileName)}${linkNote}<br>` +
+          `<span style="color:#dc2626;font-weight:bold;">理由: ${Formatter.escapeHtml(reasons.join(CONFIG.ANOMALY_REASON_SEPARATOR))}</span><br>` +
+          `${Formatter.escapeHtml(item.date)} / ${Formatter.escapeHtml(item.companyName)} / ¥${this.formatYen_(item.amount)}` +
+          '</li>'
+        );
+      })
+      .join('');
+
+    return (
+      '<div style="margin:0 0 16px;padding:10px 12px;background-color:#fef2f2;border:1px solid #dc2626;border-radius:6px;">' +
+      `<h3 style="margin:0 0 8px;font-size:14px;color:#b91c1c;">スキャン異常（要確認）: ${anomalies.length}件</h3>` +
+      `<ul style="margin:0 0 8px;padding-left:20px;">${entriesHtml}</ul>` +
+      `<p style="margin:0;font-size:12px;">${Formatter.escapeHtml(this.RESCAN_GUIDE)}</p>` +
+      '</div>'
+    );
+  },
+
+  /**
    * 明細を区分別・決済手段別に集計する（月次レポートからも共通利用される）。
    * 注意: 現行の 2 値区分仕様では '事業用' 以外の値はすべて '家計' として扱う（将来区分追加時は要見直し）。
    * @param {Array<Object>} items
@@ -249,10 +331,20 @@ const NotificationService = {
    * @param {string} fileUrl
    * @param {string} folderUrl
    * @param {{categories: Array<{label: string, count: number, amount: number}>, paymentMethods: Array<{label: string, count: number, amount: number}>}=} summaries
+   * @param {Array<{item: Object, reasons: string[], fileUrl: string}>=} anomalies
    * @return {string}
    * @private
    */
-  buildHtmlBody_(items, totalAmount, warningCount, excelFileName, fileUrl, folderUrl, summaries) {
+  buildHtmlBody_(
+    items,
+    totalAmount,
+    warningCount,
+    excelFileName,
+    fileUrl,
+    folderUrl,
+    summaries,
+    anomalies = []
+  ) {
     const resolvedSummaries = summaries || this.buildSummaries(items);
     const fileLinkHtml = this.buildSafeLinkHtml_(fileUrl, excelFileName);
     const hasFolderHttpUrl = /^https?:\/\//i.test(String(folderUrl || ''));
@@ -267,7 +359,14 @@ const NotificationService = {
 
     const rowsHtml = items
       .map((item) => {
-        const rowBg = item.warning ? 'background-color:#fff8e1;' : 'background-color:#ffffff;';
+        const parsed = Formatter.parseWarningCell(item.warning);
+        let rowColor = '#ffffff';
+        if (parsed.anomalyReasons.length > 0) {
+          rowColor = '#fee2e2';
+        } else if (parsed.isDuplicate) {
+          rowColor = '#fff8e1';
+        }
+        const rowBg = `background-color:${rowColor};`;
         return (
           `<tr style="${rowBg}">` +
           `<td style="padding:8px;border:1px solid #d1d5db;white-space:nowrap;">${Formatter.escapeHtml(item.date)}</td>` +
@@ -286,6 +385,7 @@ const NotificationService = {
     return (
       '<div style="font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',sans-serif;color:#1f2937;font-size:14px;line-height:1.5;">' +
       '<h2 style="margin:0 0 12px;font-size:16px;color:#111827;">レシート記帳通知</h2>' +
+      this.buildAnomalySectionHtml_(anomalies) +
       '<p style="margin:0 0 8px;">未通知の記帳明細をお知らせします。</p>' +
       `<p style="margin:0 0 12px;">記帳先ファイル: ${fileLinkHtml}${folderLinkSegment}</p>` +
       `<p style="margin:0 0 16px;padding:10px 12px;background-color:#f3f4f6;border-radius:6px;">` +
@@ -349,14 +449,39 @@ const NotificationService = {
    * @param {string} fileUrl
    * @param {string} folderUrl
    * @param {{categories: Array<{label: string, count: number, amount: number}>, paymentMethods: Array<{label: string, count: number, amount: number}>}=} summaries
+   * @param {Array<{item: Object, reasons: string[], fileUrl: string}>=} anomalies
    * @return {string}
    * @private
    */
-  buildTextBody_(items, totalAmount, warningCount, excelFileName, fileUrl, folderUrl, summaries) {
+  buildTextBody_(
+    items,
+    totalAmount,
+    warningCount,
+    excelFileName,
+    fileUrl,
+    folderUrl,
+    summaries,
+    anomalies = []
+  ) {
     const resolvedSummaries = summaries || this.buildSummaries(items);
     const hasFolderHttpUrl = /^https?:\/\//i.test(String(folderUrl || ''));
+    const anomalyLines = [];
+    if (anomalies.length > 0) {
+      anomalyLines.push('', `【スキャン異常（要確認）】${anomalies.length}件`);
+      anomalies.forEach(({ item, reasons, fileUrl: itemUrl }, index) => {
+        anomalyLines.push(
+          `${index + 1}. ${item.fileName}`,
+          `   理由: ${reasons.join(CONFIG.ANOMALY_REASON_SEPARATOR)}`,
+          `   ${item.date} / ${item.companyName} / ¥${this.formatYen_(item.amount)}`,
+          `   リンク: ${itemUrl || '取得不可（レシートフォルダで確認してください）'}`
+        );
+      });
+      anomalyLines.push(this.RESCAN_GUIDE, '');
+    }
+
     const lines = [
       'レシート記帳通知',
+      ...anomalyLines,
       `記帳先ファイル: ${excelFileName}${fileUrl ? ` (${fileUrl})` : ''}`,
       ...(hasFolderHttpUrl ? [`レシートフォルダ: ${folderUrl}`] : []),
       `件数: ${items.length}件 / 合計金額: ¥${this.formatYen_(totalAmount)}${warningCount > 0 ? ` / 重複の疑い: ${warningCount}件` : ''}`,
@@ -376,7 +501,14 @@ const NotificationService = {
     lines.push('');
 
     items.forEach((item, index) => {
-      const warningSuffix = item.warning ? ` [${item.warning} 重複の疑い]` : '';
+      const parsed = Formatter.parseWarningCell(item.warning);
+      let warningSuffix = '';
+      if (parsed.isDuplicate) {
+        warningSuffix += ` [${CONFIG.DUPLICATE_WARNING_MARK} 重複の疑い]`;
+      }
+      if (parsed.anomalyReasons.length > 0) {
+        warningSuffix += ` [要確認: ${parsed.anomalyReasons.join(CONFIG.ANOMALY_REASON_SEPARATOR)}]`;
+      }
       lines.push(
         `${index + 1}. ${item.date} | ${item.category} | ${item.companyName} | ¥${this.formatYen_(item.amount)} | ${item.paymentMethod} | ${item.mainItems} | ${item.fileName}${warningSuffix}`
       );

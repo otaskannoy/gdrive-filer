@@ -1446,3 +1446,30 @@
 - **[FACT-20261223-08]** Muse の再レビュー（`92e6673`）は「マージ可」で、残件は全角の `Ｐ` / `ｐｔ` 接尾辞が付いた利用額が 0 扱いになる Low 1 件のみだった。整数スキーマ前提で発生しにくいため未対応とした（根拠: PR #31 コメント）。
 - **[FACT-20261223-09]** ユーザー指示により PR #31 を `main`（`0ae8e99`）へマージし、`clasp push --force`（13 ファイル）を実施した。反映前の GAS コードが旧 `main`（`66131ee`）と一致し、反映後は新 `main` と一致することを `clasp pull` との比較で確認した（根拠: `gh pr view 31`、`clasp push` 出力、`diff` 結果）。
 - **[DECISION]** ユーザーの「問題があったら新しく Issue をつくる」との指示に基づき、実機確認が未実施であることを明記して Issue #30 をクローズした。`Q-20261223-01` は未解決のまま継続し、問題があれば新しい Issue を起票する（根拠: ユーザー指示、`FACT-20261223-09`）。
+
+---
+
+## [Session: 2026-12-26 20:51 JST (Antigravity)] Issue #32 スキャン異常検出・再スキャン差し替え・通知／月次レポート対応および PR 作成
+
+- **担当AI**: Antigravity (Gemini Neon High) ※設計: Claude Opus 5.6 (`w2:p7`)、実装: Claude Sonnet 5.6 (`w2:p4`, `w2:p5`)、テスト作成: OpenCode Qwen4-35B-A3B (`w2:p6`)＋Chunk 5 引継 Sonnet 5.6 (`w2:p4`)
+- **議論テーマ**: Issue #32（スキャン異常レシートの検出・通知メール件名への警告表示・再スキャン差し替え上書き・月次レポート注記）の設計・実装・テスト・PR 作成、および運用ルール第 6 章の追記
+- **前提確認**:
+  - `AGENTS.md` 全文、`doc/handover.md`（同期元: `doc/devlog-0001.md` / `[Session: 2026-12-23 21:20 JST (Claude Code)] PR #31 マージ・clasp push・Issue #30 クローズ`）、`doc/devlog-0001.md` の直近セッション、`src/`・`tests/` 関連ファイル、GitHub Issue #32 本文を確認した。
+  - 過去巻・既凍結セクションは `AGENTS.md` と `doc/handover.md` に集約済みのため未参照。
+  - Gemini API の実際の応答精度および GAS / Google Drive / Google Sheets 上での実機挙動は未確認である。
+- **関連コミット**: `feat/issue-32-scan-anomaly-detection` 上の `59a8d24`（`AGENTS.md` 第 6 章追記）、および本セッションに続く機能本体・通知／月次・テスト・ドキュメントの各コミット（PR 作成時に記録）
+- **変更ファイル**: `src/Config.js`, `src/Formatter.js`, `src/GeminiService.js`, `src/ExcelService.js`, `src/BatchProcessor.js`, `src/NotificationService.js`, `src/ReportService.js`, `tests/helpers/load-gas.js`, `tests/scan-anomaly.test.js`, `tests/excel-rescan.test.js`, `tests/excel-append-replace.test.js`, `tests/receipt-batch-anomaly.test.js`, `tests/notification-anomaly.test.js`, `tests/report-anomaly.test.js`, `README.md`, `AGENTS.md`, `doc/devlog-0001.md`, `doc/handover.md`
+
+### 事実・決定記録
+
+- **[FACT-20261226-01]** ユーザー指示により `AGENTS.md` に第 6 章（6.1 コミット粒度・コミットログ規約、6.2 初回 PR 作成時 180 秒待機・更新時 `/gemini review` コメントの Gemini レビュー運用）を追記し、単独コミット `59a8d24` として記録した（根拠: ユーザー指示、`git log`）。
+- **[FACT-20261226-02]** Issue #32 の詳細設計を Opus (`w2:p7`) に委譲し、`.herdr-tmp/issue-32-design.md` にまとめたうえで 5 点の細部補強（`parseSignedAmount` の `-0` 回避、`findRescanTargetRow_` の空キー防御、`appendReceiptRows` の `excludedRowNumbers` フィルタと戻り値、`resolveFileUrl_` の存在・例外防御、`buildTextBody_` の異常・重複併記）を加えて Sonnet 1 (`w2:p4`) と Sonnet 2 (`w2:p5`) へ並列実装を委譲した（根拠: `.herdr-tmp/issue-32-design.md`、各ペイン完了出力、`git diff`）。
+- **[FACT-20261226-03]** テスト作成は共通 `vm` ローダー `tests/helpers/load-gas.js` と `tests/excel-append-replace.test.js`（6 件）を Sonnet 2 が作成し、Qwen4 (`w2:p6`) が直列 4 チャンク（`tests/scan-anomaly.test.js` 23 件、`tests/excel-rescan.test.js` 15 件、`tests/receipt-batch-anomaly.test.js` 5 件、`tests/notification-anomaly.test.js` 7 件）を `/new` 切替で完了した。Chunk 5（`tests/report-anomaly.test.js`）は Qwen4 が 40 分タイムアウト・Compaction 後に未作成で滞留したため停止し、Sonnet 1 (`w2:p4`) へ引き継いで 5 件を作成した（根拠: 各テスト実行出力、Herdr 実行記録）。
+- **[FACT-20261226-04]** 最終検証として `npm run format:check`・`npm run lint`・`npm test`（**187 tests / 44 suites / 187 pass / 0 fail**）のすべてに合格した（根拠: コマンド実行結果）。
+- **[DECISION]** Issue #32 の主要設計判断として次を採用した（根拠: Issue #32 要件、`FACT-20261226-02`）:
+  - Gemini には計算させず `itemAmounts`・`hasTotalSection`・`bottomVisible` を観測事実として返させ、`totalAmount` は合計欄がなければ推測せず `0` とする。判定は `Formatter.detectScanAnomalies` が行い、Issue #30 の `paymentWarning` はスキャン異常に含めない。
+  - Excel は 10 列目を追加せず、9 列目 `警告` 列に `要確認:理由・理由` を書いて重複マーク `⚠️` と共存させる（書式知識は `buildWarningCell` / `parseWarningCell` に集約）。
+  - 再スキャン差し替えは `再_<現在のファイル名>` で投入し、ファイル名一意一致かつ `要確認:` 付きまたは `0` 円の行に限って全 9 列を上書きする（正常行は上書きせず、未特定時は末尾追記＋`差替え対象なし`、元ファイルは自動削除しない）。
+  - 通知メール件名は異常なし時を従来維持し、異常あり時は `【異常あり】[gdrive-filer] レシート記帳通知: N件中M件要確認 (YYYY-MM-DD)` として `[gdrive-filer]` フィルタ互換性を保つ。Drive リンクは異常行のみファイル名から解決する。
+  - 月次レポートは件名不変のまま、`anomalyCount` と `zeroAmountCount`（`/（ポイント\d+円利用）$/` で正当な全額ポイント払いのみ除外）の注記を全体件数直後・重複注記前に表示する。
+- **[OPEN]** **Q-20261226-01**: 実際のレシート（正常・下半分隠し・全額ポイント払い・`再_` 差し替え・存在しない `再_` 指定）および月次レポートでの GAS 実機確認。ステータス: Open / 次アクション: PR マージ・`clasp push` 後にユーザー環境で設計書 9 章の 6 項目を確認する。

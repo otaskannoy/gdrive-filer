@@ -110,6 +110,12 @@ const BatchProcessor = {
       if (analysis.paymentWarning) {
         console.warn(`[ReceiptBatch] 要確認 "${oldName}" - ${analysis.paymentWarning}`);
       }
+      const anomalyReasons = analysis.anomalyReasons || [];
+      if (anomalyReasons.length > 0) {
+        console.warn(
+          `[ReceiptBatch] スキャン異常の疑い "${oldName}" - ${anomalyReasons.join(CONFIG.ANOMALY_REASON_SEPARATOR)}`
+        );
+      }
 
       const renamed = this.buildRenamedMetadata_(
         analysis,
@@ -133,6 +139,7 @@ const BatchProcessor = {
         file,
         oldName,
         newFileName: renamed.newFileName,
+        rescanTarget: Formatter.parseRescanTarget(oldName),
         row: [
           dateSlash,
           category,
@@ -142,12 +149,13 @@ const BatchProcessor = {
           mainItems,
           renamed.newFileName,
           recordedAt,
-          '',
+          Formatter.buildWarningCell(false, anomalyReasons),
         ],
       });
     });
 
     let duplicateWarningCount = 0;
+    let replacedCount = 0;
 
     if (succeededItems.length > 0) {
       if (Date.now() - startTime >= CONFIG.MAX_COMMIT_EXECUTION_MS) {
@@ -159,8 +167,14 @@ const BatchProcessor = {
 
       // 記帳漏れを防ぐため、先に Excel 更新を完了させてからリネーム予定を退避し、順次リネームする
       const rows = succeededItems.map((item) => item.row);
-      const appendResult = ExcelService.appendReceiptRows(folderId, excelFileName, rows);
+      const appendResult = ExcelService.appendReceiptRows(
+        folderId,
+        excelFileName,
+        rows,
+        succeededItems.map((item) => item.rescanTarget)
+      );
       duplicateWarningCount = appendResult.duplicateWarningCount;
+      replacedCount = appendResult.replacedCount || 0;
 
       const pendingRenames = Object.assign({}, remainingPendingRenames);
       succeededItems.forEach((item) => {
@@ -190,7 +204,7 @@ const BatchProcessor = {
       state.totalPendingCount - summary.processedCount - skippedPendingCount
     );
     console.log(
-      `[ReceiptBatch] 終了 - 成功: ${summary.succeededCount}件, 失敗: ${summary.errorCount}件, 重複警告: ${duplicateWarningCount}件, 残り未処理: ${remaining}件`
+      `[ReceiptBatch] 終了 - 成功: ${summary.succeededCount}件, 失敗: ${summary.errorCount}件, 重複警告: ${duplicateWarningCount}件, 差し替え: ${replacedCount}件, 残り未処理: ${remaining}件`
     );
   },
 

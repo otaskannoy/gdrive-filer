@@ -219,6 +219,114 @@ const Formatter = {
   },
 
   /**
+   * 明細金額を符号付き整数に変換する。値引きの「-100」「▲100」「100-」は負数として扱う。
+   * @param {number|string} rawAmount
+   * @return {number}
+   */
+  parseSignedAmount(rawAmount) {
+    const text = this.toHalfWidthDigits(String(rawAmount ?? '')).trim();
+    const magnitude = this.normalizeAmount(text.replace(/[-−▲△]/g, ''));
+    if (magnitude === 0) {
+      return 0; // -0 を返さない
+    }
+    return /^[¥￥]?\s*[-−▲△]|[-−]$/.test(text) ? -magnitude : magnitude;
+  },
+
+  /**
+   * レシートのスキャン異常（要確認）の理由を判定する。該当なしは空配列。
+   * 完全性の項目が応答にない場合（undefined / null）は、その条件を判定しない。
+   * @param {Object} raw Gemini の応答
+   * @param {{amount: number, pointsUsed: number, pointsDeducted: boolean}} payment resolveReceiptPayment の結果
+   * @return {string[]}
+   */
+  detectScanAnomalies(raw, payment) {
+    const labels = CONFIG.ANOMALY_REASONS;
+    const total = this.normalizeAmount(raw.totalAmount);
+    const reasons = [];
+
+    const isFullPointPayment =
+      total > 0 && payment.pointsUsed > 0 && payment.pointsDeducted === true;
+    if (payment.amount === 0 && !isFullPointPayment) {
+      reasons.push(labels.ZERO_AMOUNT);
+    }
+
+    if (raw.hasTotalSection === false) {
+      reasons.push(labels.NO_TOTAL_SECTION);
+    }
+
+    const itemAmounts = Array.isArray(raw.itemAmounts) ? raw.itemAmounts : [];
+    const itemsSum = itemAmounts.reduce((sum, value) => sum + this.parseSignedAmount(value), 0);
+    if (total > 0 && itemsSum > 0) {
+      const margin = CONFIG.ITEMS_TOTAL_MARGIN_YEN;
+      const lower = itemsSum * CONFIG.ITEMS_TOTAL_LOWER_RATIO - margin;
+      const upper = itemsSum * CONFIG.ITEMS_TOTAL_UPPER_RATIO + margin;
+      if (total < lower || total > upper) {
+        reasons.push(labels.ITEMS_MISMATCH);
+      }
+    }
+
+    if (raw.bottomVisible === false) {
+      reasons.push(labels.BOTTOM_CUT);
+    }
+
+    return reasons;
+  },
+
+  /**
+   * 警告列の文字列を組み立てる（例: '⚠️', '要確認:金額0円', '⚠️ 要確認:金額0円・下端切れ疑い'）。
+   * @param {boolean} isDuplicate
+   * @param {string[]} anomalyReasons
+   * @return {string}
+   */
+  buildWarningCell(isDuplicate, anomalyReasons) {
+    const parts = [];
+    if (isDuplicate) {
+      parts.push(CONFIG.DUPLICATE_WARNING_MARK);
+    }
+    if (anomalyReasons.length > 0) {
+      parts.push(
+        CONFIG.ANOMALY_WARNING_PREFIX + anomalyReasons.join(CONFIG.ANOMALY_REASON_SEPARATOR)
+      );
+    }
+    return parts.join(' ');
+  },
+
+  /**
+   * 警告列の文字列を重複警告とスキャン異常理由に分解する。
+   * '要確認:' より前に文字があれば重複警告とみなす（従来の「空でなければ重複」と互換）。
+   * @param {string} rawWarning
+   * @return {{isDuplicate: boolean, anomalyReasons: string[]}}
+   */
+  parseWarningCell(rawWarning) {
+    const text = this.sanitizeCellText(rawWarning, '');
+    const match = text.match(/^(.*?)要確認[:：](.*)$/);
+    if (!match) {
+      return { isDuplicate: text !== '', anomalyReasons: [] };
+    }
+    const reasons = match[2]
+      .split(CONFIG.ANOMALY_REASON_SEPARATOR)
+      .map((reason) => reason.trim())
+      .filter(Boolean);
+    return {
+      isDuplicate: match[1].trim() !== '',
+      anomalyReasons: reasons.length > 0 ? reasons : ['理由未記載'],
+    };
+  },
+
+  /**
+   * 再スキャン差し替えファイル名（'再_' + 差し替え対象の現ファイル名）から対象名を取り出す。
+   * 差し替え指定でなければ空文字を返す。
+   * @param {string} fileName
+   * @return {string}
+   */
+  parseRescanTarget(fileName) {
+    const match = String(fileName || '')
+      .normalize('NFC')
+      .match(/^再[_＿](.+)$/);
+    return match ? match[1].trim() : '';
+  },
+
+  /**
    * 主な品目のセル文字列を整形し、ポイント利用がある場合は利用額を末尾に付記する。
    * 金額から差し引いていない場合は、差し引き済みと誤解されないよう「未差引」と明示する。
    * @param {string} rawItems
