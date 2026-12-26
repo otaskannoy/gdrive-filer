@@ -179,3 +179,16 @@
 2. **作業ツリー外への隔離**: 依頼文、送信状態記録、標準出力／標準エラーログ、結果・締め退避用の一時記録は Git 作業ツリー外（`/tmp/gdrive-filer-herdr/`）または `.gitignore` 済みの `.herdr-tmp/` に保存し、未追跡ファイルとして差分へ混入させない。
 3. **送信・待機・回答回収**: `herdr agent prompt implementer1 ... --wait --timeout <ms>` 完了後、`herdr agent get implementer1` で `pane_id` 一致と `completion_seq` 前進を確認し、`herdr agent read implementer1 --source recent-unwrapped --lines 120` で先頭 3 行と回答本文を一意に回収する。
 4. **異常時の保留**: `blocked` / `unknown` / `agent_prompt_stalled` / `timeout` / `pane_id` 変化が起きた場合は再送せず、送信試行記録とペイン画面（待機中は `--source visible`）を照合して待機または人間へ引き継ぐ。`ErrorDeviceLost` が一度発生すると `llama-server` プロセスが生存していても `Vulkan0` が毒性状態となり後続リクエストが即死（`vk::Queue::submit: ErrorDeviceLost`）するため **`llama-server` の再起動が必須** である。また OpenCode が `ETIMEDOUT` / `ECONNRESET` / `ErrorDeviceLost` リトライループに入った場合は `herdr agent send-keys implementer1 esc esc`（短時間の 2 連打。単発 `esc` では中断しない場合がある）でリトライを停止し、作業ツリー未変更を確認して人間へ報告する。
+
+---
+
+## 6. コミット粒度・PR 作成・Gemini コードレビュー運用
+
+### 6.1 コミット粒度・コミットログ規約
+- **1 コミット = 1 つの論理的な目的**: 仕様変更・機能単位・不具合修正・リファクタリング・ドキュメント／運用ルール更新など、変更の目的ごとに意味のある粒度へ分割してコミットする（無関係な変更を 1 コミットに混ぜない）。
+- **修正内容・目的・判断根拠をセットで記録**: 各コミットのメッセージ本文に、**修正内容（何を変えたか）**・**目的（何のために変えたか）**・**判断根拠（なぜその設計・修正を選んだか）** をセットで残し（関連する開発ログ `doc/devlog-XXXX.md` の記録も含め）、コミットログを見るだけで修正の意図が読み取れるようにする。
+
+### 6.2 PR 作成・Gemini コードレビュー運用
+- **初回 PR 作成時**: 自動で Gemini レビューが実行されるため、PR 作成後 **180 秒待ってから**レビュー結果を取得・確認する。
+- **PR 更新（追加 push）時**: 自動レビューは起動しないため、PR へ `/gemini review` をコメントしてレビューを起動し、同様に **180 秒待ってから**結果を取得・確認する。
+- 待機時はシェルの `sleep` ではなくタイマー機能（`schedule` 等）を用い、レビュー指摘への対応後に再 push した際も上記手順で再レビューを確認する。
