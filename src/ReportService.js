@@ -199,6 +199,7 @@ const ReportService = {
         amount: Formatter.normalizeAmount(row[cols.AMOUNT]),
         paymentMethod: Formatter.sanitizeCellText(row[cols.PAYMENT_METHOD], '不明'),
         warning: Formatter.sanitizeCellText(row[cols.WARNING], ''),
+        mainItems: Formatter.sanitizeCellText(row[cols.MAIN_ITEMS], ''),
       });
     });
 
@@ -214,6 +215,8 @@ const ReportService = {
    *   totalCount: number,
    *   totalAmount: number,
    *   warningCount: number,
+   *   anomalyCount: number,
+   *   zeroAmountCount: number,
    *   previousTotalAmount: number,
    *   momDiff: Object,
    *   categories: Array<{label: string, count: number, amount: number, sharePercent: number, momDiff: Object}>,
@@ -229,7 +232,14 @@ const ReportService = {
 
     const totalCount = targetItems.length;
     const totalAmount = targetItems.reduce((sum, item) => sum + Number(item.amount || 0), 0);
-    const warningCount = targetItems.filter((item) => Boolean(item.warning)).length;
+    const parsedWarnings = targetItems.map((item) => Formatter.parseWarningCell(item.warning));
+    const warningCount = parsedWarnings.filter((parsed) => parsed.isDuplicate).length;
+    const anomalyCount = parsedWarnings.filter((parsed) => parsed.anomalyReasons.length > 0).length;
+    // 正当な全額ポイント払いは除く（'・未差引' 付きは除外しない）
+    const zeroAmountCount = targetItems.filter(
+      (item) =>
+        Number(item.amount || 0) === 0 && !/（ポイント\d+円利用）$/.test(item.mainItems || '')
+    ).length;
     const previousTotalAmount = (previousItems || []).reduce(
       (sum, item) => sum + Number(item.amount || 0),
       0
@@ -286,6 +296,8 @@ const ReportService = {
       totalCount,
       totalAmount,
       warningCount,
+      anomalyCount,
+      zeroAmountCount,
       previousTotalAmount,
       momDiff,
       categories,
@@ -366,6 +378,23 @@ const ReportService = {
   },
 
   /**
+   * スキャン異常・0円レシートの注記を組み立てる。両方0件なら空文字。
+   * @param {{anomalyCount: number, zeroAmountCount: number}} summary
+   * @return {string}
+   * @private
+   */
+  buildAnomalyNote_(summary) {
+    const parts = [];
+    if (summary.anomalyCount > 0) {
+      parts.push(`スキャン異常（要確認） ${summary.anomalyCount}件`);
+    }
+    if (summary.zeroAmountCount > 0) {
+      parts.push(`0円レシート ${summary.zeroAmountCount}件（全額ポイント払いを除く）`);
+    }
+    return parts.length > 0 ? `※ ${parts.join(' / ')}を含む` : '';
+  },
+
+  /**
    * HTML形式のメール本文を組み立てる。
    * @param {string} targetYearMonth
    * @param {string} previousYearMonth
@@ -381,6 +410,11 @@ const ReportService = {
     const hasFolderHttpUrl = /^https?:\/\//i.test(String(folderUrl || ''));
     const folderLinkSegment = hasFolderHttpUrl
       ? ` / レシートフォルダ: ${this.buildSafeLinkHtml_(folderUrl, 'Googleドライブで開く')}`
+      : '';
+
+    const anomalyNote = this.buildAnomalyNote_(summary);
+    const anomalyNoteHtml = anomalyNote
+      ? `<p style="margin:0 0 12px;color:#b91c1c;font-weight:bold;font-size:12px;">${Formatter.escapeHtml(anomalyNote)}</p>`
       : '';
 
     const warningNoteHtml =
@@ -425,6 +459,7 @@ const ReportService = {
       `<p style="margin:0 0 16px;padding:10px 12px;background-color:#f3f4f6;border-radius:6px;">` +
       `<strong>件数:</strong> ${summary.totalCount}件 / <strong>合計金額:</strong> ¥${this.formatYen_(summary.totalAmount)} / <strong>前月比:</strong> ${this.formatMomDiff_(summary.momDiff)}` +
       `</p>` +
+      anomalyNoteHtml +
       warningNoteHtml +
       '<table style="border-collapse:collapse;width:auto;font-size:13px;margin:0 0 4px;">' +
       '<thead><tr style="background-color:#f9fafb;text-align:left;">' +
@@ -478,6 +513,11 @@ const ReportService = {
       ...(hasFolderHttpUrl ? [`レシートフォルダ: ${folderUrl}`] : []),
       `件数: ${summary.totalCount}件 / 合計金額: ¥${this.formatYen_(summary.totalAmount)} / 前月比: ${this.formatMomDiff_(summary.momDiff)}`,
     ];
+
+    const anomalyNote = this.buildAnomalyNote_(summary);
+    if (anomalyNote) {
+      lines.push(anomalyNote);
+    }
 
     if (summary.warningCount > 0) {
       lines.push(`※ 重複の疑い行 ${summary.warningCount}件を含む`);
