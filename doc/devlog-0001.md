@@ -1473,3 +1473,21 @@
   - 通知メール件名は異常なし時を従来維持し、異常あり時は `【異常あり】[gdrive-filer] レシート記帳通知: N件中M件要確認 (YYYY-MM-DD)` として `[gdrive-filer]` フィルタ互換性を保つ。Drive リンクは異常行のみファイル名から解決する。
   - 月次レポートは件名不変のまま、`anomalyCount` と `zeroAmountCount`（`/（ポイント\d+円利用）$/` で正当な全額ポイント払いのみ除外）の注記を全体件数直後・重複注記前に表示する。
 - **[OPEN]** **Q-20261226-01**: 実際のレシート（正常・下半分隠し・全額ポイント払い・`再_` 差し替え・存在しない `再_` 指定）および月次レポートでの GAS 実機確認。ステータス: Open / 次アクション: PR マージ・`clasp push` 後にユーザー環境で設計書 9 章の 6 項目を確認する。
+
+---
+
+## [Session: 2026-12-26 20:57 JST (Antigravity)] PR #33 Gemini レビュー確認・マージ・clasp push
+
+- **担当AI**: Antigravity (Gemini Neon High)
+- **議論テーマ**: PR #33 の Gemini Code Assist レビュー結果確認、`main` へのマージ、`clasp push --force` による GAS 反映、および Issue #32 の扱い記録
+- **前提確認**:
+  - `AGENTS.md` 第 6 章（PR の Gemini レビュー運用）、直前セッション（`[Session: 2026-12-26 20:51 JST (Antigravity)] ...`）、`doc/handover.md`、PR #33 のレビュー結果を確認した。
+  - 実際のレシートを用いた GAS 実機確認（`Q-20261226-01`）は、ローカルから GAS 関数を実行する環境がなく現物レシートも必要なため未実施である。
+- **関連コミット**: `0ff5e91`（PR #33 マージ）。本記録は `main` へ直接コミットする。
+- **変更ファイル**: `doc/devlog-0001.md`, `doc/handover.md`
+
+### 事実・決定記録
+
+- **[FACT-20261226-05]** `AGENTS.md` 6.2 に従い PR #33（`4ff5471`）作成から 180 秒後に `gemini-code-assist` の自動レビュー結果を取得したところ、修正指摘なし（インラインコメント 0 件）だった（根拠: `gh pr view 33 --json reviews,comments`、`gh api repos/otaskannoy/gdrive-filer/pulls/33/comments`）。
+- **[FACT-20261226-06]** ユーザー承認に基づき PR #33 を `main`（`0ff5e91`）へマージして作業ブランチを削除し、`clasp push --force` で `src/` 配下 13 ファイルを GAS へ反映した（根拠: `gh pr merge 33` および `clasp push --force` 出力）。
+- **[DECISION]** Issue #32 は GAS 実機確認（`Q-20261226-01`）が完了するまで Open のまま維持する（ユーザーからクローズ指示があれば即時対応する。根拠: `FACT-20261226-06`）。
