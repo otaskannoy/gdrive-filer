@@ -5,17 +5,19 @@
 const ExcelService = {
   /**
    * 対象フォルダ内の既存 .xlsx ファイルへレシート行を末尾一括追記する。
+   * 再スキャン差し替え指定のある行は、条件を満たす既存行を上書きする。
    * ファイルが存在しない場合はヘッダー付きで新規作成する。
    * 既存ファイルがある場合はファイルIDを維持したままバイナリ上書き更新する。
    *
    * @param {string} folderId
    * @param {string} excelFileName
    * @param {Array<Array<string|number>>} rows
-   * @return {{appendedCount: number, duplicateWarningCount: number}}
+   * @param {string[]=} rescanTargets rows と同じ順の差し替え対象ファイル名（対象外は ''）
+   * @return {{appendedCount: number, replacedCount: number, duplicateWarningCount: number}}
    */
-  appendReceiptRows(folderId, excelFileName, rows) {
+  appendReceiptRows(folderId, excelFileName, rows, rescanTargets) {
     if (!rows || rows.length === 0) {
-      return { appendedCount: 0, duplicateWarningCount: 0 };
+      return { appendedCount: 0, replacedCount: 0, duplicateWarningCount: 0 };
     }
 
     const existingFile = DriveService.findFileByNameInFolder(
@@ -65,21 +67,28 @@ const ExcelService = {
         this.ensureWarningHeader_(sheet);
       }
 
-      const existingKeyMap = this.collectExistingDuplicateKeys_(sheet, sheetTimeZone);
-      const prepared = this.applyDuplicateWarnings_(rows, existingKeyMap);
+      const plan = this.planRescanReplacements_(sheet, rows, rescanTargets || []);
+      const excludedRowNumbers = new Set(plan.rowNumbers.filter((n) => n > 0));
+      const existingKeyMap = this.collectExistingDuplicateKeys_(
+        sheet,
+        sheetTimeZone,
+        excludedRowNumbers
+      );
+      const prepared = this.applyDuplicateWarnings_(plan.rows, existingKeyMap);
+      const appendRows = prepared.rows.filter((_, index) => !plan.rowNumbers[index]);
+      const replacedCount = prepared.rows.length - appendRows.length;
 
       // 新規追記以降の出力は JST 基準に揃え、日付・記録日時列を文字列書式 '@' に固定して時差ズレ・秒欠落を防ぐ
       spreadsheet.setSpreadsheetTimeZone(CONFIG.TIMEZONE);
       const startRow = sheet.getLastRow() + 1;
-      sheet
-        .getRange(startRow, CONFIG.EXCEL_COLUMNS.DATE + 1, prepared.rows.length, 1)
-        .setNumberFormat('@');
-      sheet
-        .getRange(startRow, CONFIG.EXCEL_COLUMNS.RECORDED_AT + 1, prepared.rows.length, 1)
-        .setNumberFormat('@');
-      sheet
-        .getRange(startRow, 1, prepared.rows.length, CONFIG.EXCEL_HEADERS.length)
-        .setValues(prepared.rows);
+      prepared.rows.forEach((row, index) => {
+        if (plan.rowNumbers[index]) {
+          this.writeReceiptRows_(sheet, plan.rowNumbers[index], [row]);
+        }
+      });
+      if (appendRows.length > 0) {
+        this.writeReceiptRows_(sheet, startRow, appendRows);
+      }
 
       // エクスポート前にシートへの変更を確実に反映させる
       SpreadsheetApp.flush();
@@ -92,7 +101,7 @@ const ExcelService = {
           supportsAllDrives: true,
         });
         console.log(
-          `[Excel] 既存ファイル "${excelFileName}" (ID: ${existingFile.getId()}) に ${prepared.rows.length} 行を追記して上書きしました。`
+          `[Excel] 既存ファイル "${excelFileName}" (ID: ${existingFile.getId()}) に ${appendRows.length} 行を追記、${replacedCount} 行を差し替えて上書きしました。`
         );
       } else {
         const createdExcel = Drive.Files.create(
@@ -105,12 +114,13 @@ const ExcelService = {
           { supportsAllDrives: true }
         );
         console.log(
-          `[Excel] 新規ファイル "${excelFileName}" (ID: ${createdExcel.id}) を作成し、${prepared.rows.length} 行を記録しました。`
+          `[Excel] 新規ファイル "${excelFileName}" (ID: ${createdExcel.id}) を作成し、${appendRows.length} 行を追記、${replacedCount} 行を差し替えて記録しました。`
         );
       }
 
       return {
-        appendedCount: prepared.rows.length,
+        appendedCount: appendRows.length,
+        replacedCount,
         duplicateWarningCount: prepared.duplicateWarningCount,
       };
     } finally {
@@ -326,13 +336,119 @@ const ExcelService = {
   },
 
   /**
+   * 日付・記録日時列を文字列書式に固定したうえで、指定行から全列を書き込む。
+   * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
+   * @param {number} startRow
+   * @param {Array<Array<string|number>>} rows
+   * @private
+   */
+  writeReceiptRows_(sheet, startRow, rows) {
+    [CONFIG.EXCEL_COLUMNS.DATE, CONFIG.EXCEL_COLUMNS.RECORDED_AT].forEach((column) => {
+      sheet.getRange(startRow, column + 1, rows.length, 1).setNumberFormat('@');
+    });
+    sheet.getRange(startRow, 1, rows.length, CONFIG.EXCEL_HEADERS.length).setValues(rows);
+  },
+
+  /**
+   * 差し替え指定のある行について、上書き先の既存行番号を決定する（0 は末尾追記）。
+   * 上書きは、ファイル名が1行だけに一致し、その行が要確認または0円の場合に限る。
+   * 上書きできない指定は追記に回し、警告列へ「差替え対象なし」を加える。
+   * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
+   * @param {Array<Array<string|number>>} rows
+   * @param {string[]} rescanTargets
+   * @return {{rows: Array<Array<string|number>>, rowNumbers: number[]}}
+   * @private
+   */
+  planRescanReplacements_(sheet, rows, rescanTargets) {
+    const cols = CONFIG.EXCEL_COLUMNS;
+    const lastRow = sheet.getLastRow();
+    const hasTarget = rows.some((_, index) => rescanTargets[index]);
+    const existingRows =
+      hasTarget && lastRow >= 2
+        ? sheet.getRange(2, 1, lastRow - 1, CONFIG.EXCEL_HEADERS.length).getValues()
+        : [];
+    const usedRowNumbers = new Set();
+    const rowNumbers = [];
+
+    const outputRows = rows.map((row, index) => {
+      const target = rescanTargets[index];
+      if (!target) {
+        rowNumbers.push(0);
+        return row;
+      }
+
+      const rowNumber = this.findRescanTargetRow_(existingRows, target);
+      if (rowNumber && !usedRowNumbers.has(rowNumber)) {
+        usedRowNumbers.add(rowNumber);
+        rowNumbers.push(rowNumber);
+        console.log(`[Excel] 再スキャン差し替え: "${target}" (${rowNumber}行目) を上書きします。`);
+        return row;
+      }
+
+      console.warn(
+        `[Excel] 差し替え対象 "${target}" を特定できないため、上書きせず末尾へ追記します。`
+      );
+      rowNumbers.push(0);
+      const appended = row.slice();
+      const reasons = Formatter.parseWarningCell(row[cols.WARNING]).anomalyReasons;
+      appended[cols.WARNING] = Formatter.buildWarningCell(
+        false,
+        reasons.concat(CONFIG.ANOMALY_REASONS.RESCAN_TARGET_NOT_FOUND)
+      );
+      return appended;
+    });
+
+    return { rows: outputRows, rowNumbers };
+  },
+
+  /**
+   * 差し替え対象ファイル名に一致し、上書きが許される既存行の行番号を返す（なければ 0）。
+   * 拡張子込みの一致を優先し、なければ拡張子違い（PDF → JPEG 等）の一致を採用する。
+   * @param {Array<Array<*>>} existingRows 2行目以降の行
+   * @param {string} target
+   * @return {number}
+   * @private
+   */
+  findRescanTargetRow_(existingRows, target) {
+    const cols = CONFIG.EXCEL_COLUMNS;
+    const normalize = (name) =>
+      String(name || '')
+        .normalize('NFC')
+        .trim()
+        .toLowerCase();
+    const stripExtension = (name) => normalize(name).replace(/\.(pdf|jpe?g)$/, '');
+    const findIndexes = (toKey) => {
+      const targetKey = toKey(target);
+      if (!targetKey) {
+        return [];
+      }
+      return existingRows.flatMap((row, index) =>
+        toKey(row[cols.FILE_NAME]) === targetKey ? [index] : []
+      );
+    };
+
+    const exact = findIndexes(normalize);
+    const matched = exact.length > 0 ? exact : findIndexes(stripExtension);
+    if (matched.length !== 1) {
+      return 0;
+    }
+
+    const row = existingRows[matched[0]];
+    const isReplaceable =
+      Formatter.parseWarningCell(row[cols.WARNING]).anomalyReasons.length > 0 ||
+      Formatter.normalizeAmount(row[cols.AMOUNT]) === 0;
+    return isReplaceable ? matched[0] + 2 : 0;
+  },
+
+  /**
    * 既存シートの2行目以降から重複照合キーと先頭一致行番号のマップを収集する。
    * @param {GoogleAppsScript.Spreadsheet.Sheet} sheet
    * @param {string=} sheetTimeZone
+   * @param {Set<number>=} excludedRowNumbers 照合から除外する行番号（差し替えで上書きする行）
    * @return {Map<string, number>}
    * @private
    */
-  collectExistingDuplicateKeys_(sheet, sheetTimeZone) {
+  collectExistingDuplicateKeys_(sheet, sheetTimeZone, excludedRowNumbers) {
     const keyMap = new Map();
     const lastRow = sheet.getLastRow();
     if (lastRow < 2) {
@@ -345,6 +461,9 @@ const ExcelService = {
     const values = dataRange.getValues();
     const displayValues = dataRange.getDisplayValues();
     values.forEach((row, index) => {
+      if (excludedRowNumbers && excludedRowNumbers.has(index + 2)) {
+        return;
+      }
       const displayRow = displayValues[index] || [];
       const normalizedDate = this.normalizeReadTemporalCell_(
         row[CONFIG.EXCEL_COLUMNS.DATE],
@@ -392,7 +511,7 @@ const ExcelService = {
   },
 
   /**
-   * 新規追記行に対して既存行・同一バッチ内行と重複照合し、警告列へ ⚠️ を付与する。
+   * 書き込む行を既存行・同一バッチ内行と重複照合し、スキャン異常理由を保持したまま警告列を組み立てる。
    * @param {Array<Array<string|number>>} rows
    * @param {Map<string, number>} existingKeyMap
    * @return {{rows: Array<Array<string|number>>, duplicateWarningCount: number}}
@@ -420,24 +539,31 @@ const ExcelService = {
         outputRow[CONFIG.EXCEL_COLUMNS.AMOUNT]
       );
 
+      const { anomalyReasons } = Formatter.parseWarningCell(
+        outputRow[CONFIG.EXCEL_COLUMNS.WARNING]
+      );
+      let isDuplicate = false;
+
       if (key && existingKeyMap.has(key)) {
-        outputRow[CONFIG.EXCEL_COLUMNS.WARNING] = CONFIG.DUPLICATE_WARNING_MARK;
+        isDuplicate = true;
         duplicateWarningCount += 1;
         console.warn(
           `[ReceiptBatch] 重複の疑い "${fileName}" (${dateText}, ${companyName}, ${amount}円) - 既存Excelの${existingKeyMap.get(key)}行目と一致したため警告マークを付与しました。`
         );
       } else if (key && batchKeyMap.has(key)) {
-        outputRow[CONFIG.EXCEL_COLUMNS.WARNING] = CONFIG.DUPLICATE_WARNING_MARK;
+        isDuplicate = true;
         duplicateWarningCount += 1;
         console.warn(
           `[ReceiptBatch] 重複の疑い "${fileName}" (${dateText}, ${companyName}, ${amount}円) - 今回バッチ内の "${batchKeyMap.get(key)}" と一致したため警告マークを付与しました。`
         );
-      } else {
-        outputRow[CONFIG.EXCEL_COLUMNS.WARNING] = '';
-        if (key) {
-          batchKeyMap.set(key, fileName);
-        }
+      } else if (key) {
+        batchKeyMap.set(key, fileName);
       }
+
+      outputRow[CONFIG.EXCEL_COLUMNS.WARNING] = Formatter.buildWarningCell(
+        isDuplicate,
+        anomalyReasons
+      );
 
       return outputRow;
     });

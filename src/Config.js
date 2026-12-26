@@ -52,6 +52,20 @@ const CONFIG = {
   },
   DUPLICATE_WARNING_MARK: '⚠️',
 
+  // スキャン異常（要確認）判定・記録仕様（Issue #32）
+  ANOMALY_WARNING_PREFIX: '要確認:',
+  ANOMALY_REASON_SEPARATOR: '・',
+  ANOMALY_REASONS: {
+    ZERO_AMOUNT: '金額0円',
+    NO_TOTAL_SECTION: '合計欄なし',
+    ITEMS_MISMATCH: '明細と合計の不一致',
+    BOTTOM_CUT: '下端切れ疑い',
+    RESCAN_TARGET_NOT_FOUND: '差替え対象なし',
+  },
+  ITEMS_TOTAL_LOWER_RATIO: 0.9, // 明細合計に対する総額の許容下限（値引きの読み落としを考慮）
+  ITEMS_TOTAL_UPPER_RATIO: 1.2, // 同上限（税抜明細への消費税10% + 余裕10%）
+  ITEMS_TOTAL_MARGIN_YEN: 100, // 少額レシートの誤検出を抑える固定許容差
+
   TIMEZONE: 'Asia/Tokyo',
 
   // Excel 上書き前の世代バックアップ仕様

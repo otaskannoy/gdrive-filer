@@ -48,7 +48,8 @@ const GeminiService = {
       },
       totalAmount: {
         type: 'INTEGER',
-        description: 'ポイント利用分を差し引く前の税込合計金額の整数（円）。不明時は 0 を返す。',
+        description:
+          'ポイント利用分を差し引く前の税込合計金額の整数（円）。合計欄が写っていない場合は明細から計算せず 0 を返す。',
       },
       pointsUsed: {
         type: 'INTEGER',
@@ -71,6 +72,22 @@ const GeminiService = {
         description:
           '主な購入品目の簡潔な要約（例: 食料品・日用品、事務用品・文具など）。ポイントの利用・付与・残高は含めない。',
       },
+      itemAmounts: {
+        type: 'ARRAY',
+        items: { type: 'INTEGER' },
+        description:
+          '明細行ごとに印字された金額（円）を上から順に並べた配列。値引き・割引行は負の整数。小計・消費税・合計・ポイント・お預り・お釣りは含めない。明細がなければ空配列を返す。',
+      },
+      hasTotalSection: {
+        type: 'BOOLEAN',
+        description:
+          '合計・ご請求額・領収金額・お支払い額・お預り・お釣りのいずれかの欄が画像内に写っていれば true、1つも見当たらなければ false。小計だけの場合は false。',
+      },
+      bottomVisible: {
+        type: 'BOOLEAN',
+        description:
+          'レシートの記載が末尾まで写っていれば true。明細や会計欄の途中で画像が終わっている、または下端で文字が切れている場合は false。',
+      },
     },
     required: [
       'date',
@@ -81,6 +98,9 @@ const GeminiService = {
       'paidAmount',
       'paymentMethod',
       'mainItems',
+      'itemAmounts',
+      'hasTotalSection',
+      'bottomVisible',
     ],
   },
 
@@ -115,6 +135,7 @@ const GeminiService = {
     '   - 事業用: 事務用品、PC周辺機器、ソフトウェア・通信費、業務書籍、仕事上の交通費・打合せ飲食・宅配便など。',
     '3. companyName: 店舗名・会社名を簡潔に出力してください（支店名や不要な装飾は適宜省略可）。不明時は "不明"。',
     '4. totalAmount: ポイント利用分を差し引く前の税込合計金額を整数（円）で出力してください。小計・お預り・お釣りと混同しないでください。不明時は 0。',
+    '   - 合計欄が写っていない、または読み取れない場合は、明細から計算・推測せず 0 としてください。',
     '5. pointsUsed: 今回の支払いに利用（充当）したポイント額を正の整数（円）で出力してください（例: "ポイント利用 -3,000" は 3000）。',
     '   - 今回付与・獲得したポイント、保有ポイント残高、クーポンや値引きの金額は含めないでください。利用がない場合は 0。',
     '6. paidAmount: ポイント利用がある場合に、差し引き後の支払額（「お支払い金額」「ご請求額」、クレジット・現金等での決済額など）としてレシートに印字された金額を整数（円）で出力してください。',
@@ -126,6 +147,15 @@ const GeminiService = {
     '   - 記載がなく判断できない場合は "不明" としてください。',
     '8. mainItems: 購入品目を日本語で簡潔に要約してください（例: "食料品・飲料", "コピー用紙・ペン"）。不明時は "不明"。',
     '   - ポイントの利用・付与・残高は品目ではないため含めないでください。',
+    '9. itemAmounts: 明細行ごとに印字された金額（円）を上から順に整数の配列で出力してください。合計は計算しないでください。',
+    '   - 数量が複数の行は単価ではなくその行の金額を使い、値引き・割引・クーポンの行は負の整数にしてください（例: "値引 100" は -100）。',
+    '   - 小計・消費税・合計・ポイント・お預り・お釣りは含めないでください。明細がない領収書は空配列 []。',
+    '10. hasTotalSection: 合計・ご請求額・領収金額・お支払い額・お預り・お釣りのいずれかの欄が実際に写っていれば true、1つも見当たらなければ false としてください。',
+    '   - 小計だけが写っている場合は false。写っていない欄を推測で補わないでください。',
+    '11. bottomVisible: レシートの記載が末尾まで写っていれば true、途中で切れていれば false としてください。',
+    '   - 明細や会計欄の途中で画像が終わっている、または下端で文字が欠けている場合は false。',
+    '   - 下の余白が狭いだけの場合や、会計欄より後の広告・案内文だけが切れている場合は true。',
+    '   - 複数ページの場合は全ページを通して判断してください。',
   ].join('\n'),
 
   /**
@@ -160,7 +190,8 @@ const GeminiService = {
    *   pointsDeducted: boolean,
    *   paymentWarning: string,
    *   paymentMethod: string,
-   *   mainItems: string
+   *   mainItems: string,
+   *   anomalyReasons: string[]
    * }}
    */
   analyzeReceipt(blob, apiKey, model) {
@@ -171,7 +202,10 @@ const GeminiService = {
       apiKey,
       model
     );
-    return Object.assign({}, raw, Formatter.resolveReceiptPayment(raw));
+    const payment = Formatter.resolveReceiptPayment(raw);
+    return Object.assign({}, raw, payment, {
+      anomalyReasons: Formatter.detectScanAnomalies(raw, payment),
+    });
   },
 
   /**
